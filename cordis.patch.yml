@@ -1,0 +1,14 @@
+# dsh-product-flow bundle patch：把本插件插进一个 dsh profile 的 loader 栈。
+#
+# ⚠️ 必须写在 `- insert:` 下面 —— 裸条目会被当成"改已有 id"而被**静默忽略**
+# （dsh-memory-delta 仓库实测踩过：加了裸条目、重启后毫无反应，日志里也没有提示）。
+#
+# 行 id 与 name 都用**包名** dsh-product-flow（浏览器模块身份也是它，见 client/client.js）。
+# projectsRoot 留空 = 用**会话工作区**当根目录去发现项目（找 <根>/*/docs/product/flow.json）。
+# 想固定成"只看某个目录"再在这里写死 projectsRoot / metricsRoot。
+- insert:
+    - id: dsh-product-flow
+      name: dsh-product-flow
+      config:
+        projectsRoot: ''
+        metricsRoot: ''

@@ -1,0 +1,382 @@
+/* eslint-disable */
+/**
+ * dsh-product-flow 的**客户端半边**：在 DSH 的 better-sidebar 里注册一个「产品进度」页签。
+ *
+ * ⚠️ 这个文件是**手写的、零构建的** client bundle，不是普通 ES 模块：
+ *   · 它被浏览器当 **classic script** 直接执行，所以**不能有 `import` / `export`**；
+ *   · 顶部必须调用 `window.__ModuleLoader__.load({ id, factory })` 向宿主注册自己；
+ *   · factory 收到的 `require` 走宿主的冻结共享模块表（React/Cordis 都在基座里）；
+ *   · 模块副作用只在宿主**物化**这个 factory 时才跑 —— 没被用到时这里一行都不执行。
+ *
+ * 面板刻意**只读**、也不轮询：它回答的是"我手上这几个项目现在处于哪一步、缺什么、市场表现如何"。
+ * 数据来自宿主路由 `POST /dsh-product-flow/state`（见 `src/panel.mjs`）。
+ * 指标的口径解释（为什么看下载量而不是 star）写在 `docs/design.md`。
+ */
+
+window.__ModuleLoader__.load({
+  // ⚠️ id 必须是**包名**：宿主用"解析出的包名"当浏览器模块身份，写错页签会静默不出现。
+  id: 'dsh-product-flow',
+  factory: (require) => {
+    var module = { exports: {} };
+    var exports = module.exports;
+
+    const React = require('react');
+    const h = React.createElement;
+    const { useState, useEffect, useCallback } = React;
+    require('react-dom'); // 渲染权在宿主，这里只是把共享模块表对齐
+
+    const STATE_URL = '/dsh-product-flow/state';
+    const PLUGIN_ID = 'dsh-product-flow';
+    const STYLE_ID = 'dsh-product-flow/product-tab.css';
+
+    // 注意：模板字符串里**不能出现反引号**（CSS 注释里也不行），否则提前闭合。
+    const CSS = [
+      '.pf-root{font-size:12px;line-height:1.6;color:var(--dsh-text,#e6e6e6);padding:8px 10px 24px}',
+      '.pf-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}',
+      '.pf-head h3{margin:0;font-size:13px;font-weight:600}',
+      '.pf-muted{color:var(--dsh-text-muted,#9aa0a6)}',
+      '.pf-btn{border:1px solid rgba(128,128,128,.35);background:transparent;color:inherit;border-radius:5px;padding:2px 8px;cursor:pointer;font-size:12px}',
+      '.pf-btn[disabled]{opacity:.5;cursor:default}',
+      '.pf-err{color:#e06c75;border:1px solid rgba(224,108,117,.4);border-radius:6px;padding:6px 8px;margin:6px 0}',
+      '.pf-empty{border:1px dashed rgba(128,128,128,.35);border-radius:6px;padding:10px}',
+      '.pf-card{border:1px solid rgba(128,128,128,.25);border-radius:8px;padding:8px 10px;margin-bottom:10px}',
+      '.pf-card-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px}',
+      '.pf-name{font-weight:600}',
+      '.pf-chip{border:1px solid rgba(128,128,128,.35);border-radius:999px;padding:0 7px;font-size:11px}',
+      '.pf-chip-stage{background:rgba(97,175,239,.16);border-color:rgba(97,175,239,.45)}',
+      '.pf-chip-idle{background:rgba(128,128,128,.16)}',
+      '.pf-warn{color:#d19a66;margin:2px 0 4px}',
+      '.pf-ok{color:#98c379;margin:2px 0 4px}',
+      '.pf-gates{margin:2px 0 4px}',
+      '.pf-gate{margin-bottom:3px}',
+      '.pf-gate-title{color:#d19a66}',
+      '.pf-gate-item{padding-left:10px;color:var(--dsh-text-muted,#9aa0a6)}',
+      '.pf-docs{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0}',
+      '.pf-dot{display:inline-flex;align-items:center;gap:3px}',
+      '.pf-mark{width:8px;height:8px;border-radius:50%;display:inline-block}',
+      '.pf-mark-on{background:#98c379}',
+      '.pf-mark-off{background:rgba(128,128,128,.45)}',
+      '.pf-metrics{border-top:1px solid rgba(128,128,128,.2);margin-top:4px;padding-top:6px}',
+      '.pf-kpis{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:4px}',
+      '.pf-kpi{display:flex;flex-direction:column}',
+      '.pf-kpi b{font-size:15px;font-weight:600}',
+      '.pf-kpi span{font-size:11px}',
+      '.pf-spark{width:100%;height:40px;color:#61afef;display:block;margin:2px 0}',
+      '.pf-foot{margin-top:2px}',
+      '.pf-nodata{color:var(--dsh-text-muted,#9aa0a6);font-style:italic}',
+      '.pf-list-inline{display:flex;gap:6px;flex-wrap:wrap}',
+      '.pf-file{border:1px solid rgba(128,128,128,.25);border-radius:4px;padding:0 5px;font-size:11px}',
+    ].join('\n');
+
+    let styleInjected = false;
+
+    /**
+     * 面板里**不显示带用户名的绝对路径**（截图会泄露）：家目录折成 `~`，
+     * 其余只留最后两段并加前缀 `…`。目的是"够定位"，不是"完整路径"。
+     */
+    function shortPath(value) {
+      if (typeof value !== 'string' || !value) return '';
+      const normalized = value.replace(/\\/g, '/');
+      const home = normalized.match(/^[A-Za-z]:\/Users\/[^/]+/i) || normalized.match(/^[A-Za-z]:\/Documents and Settings\/[^/]+/i);
+      if (home) return '~' + normalized.slice(home[0].length);
+      const parts = normalized.split('/').filter(Boolean);
+      if (parts.length <= 2) return value;
+      return '…/' + parts.slice(-2).join('/');
+    }
+    /** 样式只注入一次（宿主可能物化多个实例，靠 STYLE_ID 去重）。 */
+    function ensureStyles() {
+      styleInjected = true;
+      try {
+        if (typeof document === 'undefined') return;
+        if (document.querySelector('style[data-plugin-css=' + JSON.stringify(STYLE_ID) + ']') !== null) return;
+        const tag = document.createElement('style');
+        tag.dataset.plugin = PLUGIN_ID;
+        tag.dataset.pluginCss = STYLE_ID;
+        tag.textContent = CSS;
+        document.head.appendChild(tag);
+      } catch (error) {
+        // 样式注入失败不该让页签打不开
+        console.error('[dsh-product-flow] 注入样式失败', error);
+      }
+    }
+
+    /* ------------------------------------------------------------ 取数 */
+
+    /**
+     * workspace 从 `props.scope.cwd` 来（better-sidebar 的 `SessionScope`）；
+     * 拿不到就发一次不带 workspace 的请求，宿主会退回进程 cwd 并在响应里回权威的 projectsRoot。
+     */
+    function requestState(workspace) {
+      const body = workspace ? { workspace } : {};
+      return fetch(STATE_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }).then(async (res) => {
+        let data = null;
+        try {
+          data = await res.json();
+        } catch {
+          data = null;
+        }
+        if (!res.ok) throw new Error((data && data.error) || 'HTTP ' + res.status);
+        if (!data || typeof data !== 'object') throw new Error('宿主返回的不是 JSON 对象');
+        if (data.ok === false) throw new Error(data.error || '宿主报告读取失败');
+        return data;
+      });
+    }
+
+    /* ------------------------------------------------------------ 渲染片段 */
+
+    function docDot(label, on) {
+      return h(
+        'span',
+        { className: 'pf-dot', key: 'doc:' + label },
+        h('i', { className: 'pf-mark ' + (on ? 'pf-mark-on' : 'pf-mark-off') }),
+        h('span', { className: on ? '' : 'pf-muted' }, label),
+      );
+    }
+
+    function kpi(label, value) {
+      const text = typeof value === 'number' && isFinite(value) ? String(value) : '—';
+      return h('div', { className: 'pf-kpi', key: 'kpi:' + label }, h('b', null, text), h('span', { className: 'pf-muted' }, label));
+    }
+
+    /**
+     * 迷你曲线：只画"累计取包"这一条。
+     * 值的跨度可能是 0（只有一个快照或一直没变），那时把线放中间，别除零。
+     */
+    function sparkline(series, width = 220, height = 40) {
+      const values = (Array.isArray(series) ? series : []).map((p) => Number(p && p.downloadsTotal) || 0);
+      if (values.length === 0) return h('div', { className: 'pf-nodata' }, '暂无曲线');
+      const max = Math.max.apply(null, values);
+      const min = Math.min.apply(null, values);
+      const span = max - min;
+      const points = values.map((value, index) => {
+        const x = values.length > 1 ? (index * width) / (values.length - 1) : width / 2;
+        const y = span === 0 ? height / 2 : height - 4 - ((value - min) / span) * (height - 8);
+        return [x, y];
+      });
+      const polyline = points.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+      const last = points[points.length - 1];
+      return h(
+        'svg',
+        { className: 'pf-spark', viewBox: '0 0 ' + width + ' ' + height, preserveAspectRatio: 'none', role: 'img' },
+        h('polyline', { points: polyline, fill: 'none', stroke: 'currentColor', strokeWidth: '2', strokeLinejoin: 'round' }),
+        values.length > 1 ? null : h('circle', { cx: last[0], cy: last[1], r: 3, fill: 'currentColor' }),
+      );
+    }
+
+    function ProjectCard(props) {
+      const project = props.project || {};
+      const metrics = project.metrics || {};
+      const openGates = Array.isArray(project.openGates) ? project.openGates : [];
+      const releases = (project.docs && project.docs.releases) || [];
+      const chips = [];
+      chips.push(
+        h(
+          'span',
+          { className: 'pf-chip pf-chip-stage' + (project.stage === 'idle' ? ' pf-chip-idle' : ''), key: 'stage' },
+          project.stageLabel || '未知',
+        ),
+      );
+      if (project.current) chips.push(h('span', { className: 'pf-chip', key: 'cur' }, project.current));
+
+      return h(
+        'div',
+        { className: 'pf-card', key: project.slug },
+        h('div', { className: 'pf-card-head' }, h('span', { className: 'pf-name' }, project.name || project.slug), chips),
+        project.flowOk === false ? h('div', { className: 'pf-warn' }, project.flowError || 'flow.json 读不到') : null,
+        openGates.length
+          ? h(
+              'div',
+              { className: 'pf-gates' },
+              openGates.map((gate) =>
+                h(
+                  'div',
+                  { className: 'pf-gate', key: gate.stage },
+                  h('div', { className: 'pf-gate-title' }, (gate.label || gate.stage) + ' · 未通过（缺 ' + gate.missing.length + ' 项）'),
+                  gate.missing.slice(0, 3).map((item, index) => h('div', { className: 'pf-gate-item', key: index }, '· ' + item)),
+                  gate.missing.length > 3 ? h('div', { className: 'pf-gate-item' }, '… 还有 ' + (gate.missing.length - 3) + ' 项') : null,
+                ),
+              ),
+            )
+          : h('div', { className: 'pf-ok' }, '闸门没有未通过的项'),
+        h(
+          'div',
+          { className: 'pf-docs' },
+          docDot('立项', !!(project.docs && project.docs.vision)),
+          docDot('需求池', !!(project.docs && project.docs.backlog)),
+          docDot('决策', !!(project.docs && project.docs.decisions)),
+          h('span', { className: 'pf-muted' }, '版本 ' + releases.length + ' 个'),
+          h('span', { className: 'pf-list-inline' }, releases.slice(0, 4).map((r) => h('span', { className: 'pf-file', key: r.version }, r.version + ' (' + r.files.length + ')'))),
+        ),
+        metrics.available
+          ? h(
+              'div',
+              { className: 'pf-metrics' },
+              h(
+                'div',
+                { className: 'pf-kpis' },
+                kpi('累计取包', metrics.latest && metrics.latest.downloadsTotal),
+                kpi('最新版取包', metrics.latest && metrics.latest.downloadsLatest),
+                kpi('GitHub star', metrics.latest && metrics.latest.stars),
+                kpi('npm 周下载', metrics.latest && metrics.latest.npmLastWeek),
+              ),
+              sparkline(metrics.series),
+              h('div', { className: 'pf-muted pf-foot' }, '快照 ' + metrics.points + ' 条 · 最近 ' + ((metrics.latest && metrics.latest.date) || '—')),
+            )
+          : h('div', { className: 'pf-muted pf-foot' }, '指标：' + (metrics.reason || '暂无')),
+      );
+    }
+
+    function EmptyState(props) {
+      return h(
+        'div',
+        { className: 'pf-empty' },
+        h('div', null, '在 ' + shortPath(props.projectsRoot) + ' 下没找到受管理的项目。'),
+        h('div', { className: 'pf-muted' }, '一个项目只要有一个 docs/product/flow.json 就会被这里发现（两层目录内）。'),
+        h('div', { className: 'pf-muted' }, '指标曲线来自 ' + (shortPath(props.metricsRoot) || 'metrics') + '/<项目名>/history.jsonl，由 tools/bin/product-metrics.mjs 采集。'),
+      );
+    }
+
+    /* ------------------------------------------------------------ 页签组件 */
+
+    function ProductPanel(props) {
+      const scope = (props && props.scope) || {};
+      const cwd = typeof scope.cwd === 'string' && scope.cwd ? scope.cwd : null;
+
+      const [state, setState] = useState(null);
+      const [error, setError] = useState(null);
+      const [busy, setBusy] = useState(false);
+      const [workspace, setWorkspace] = useState(cwd);
+
+      const load = useCallback((ws) => {
+        setBusy(true);
+        requestState(ws)
+          .then((data) => {
+            setState(data);
+            setError(null);
+            // 宿主回的 projectsRoot 才是权威；只在真的变了时才 set，避免多打一次请求
+            if (!ws && typeof data.projectsRoot === 'string' && data.projectsRoot) {
+              setWorkspace((prev) => (prev === data.projectsRoot ? prev : data.projectsRoot));
+            }
+          })
+          .catch((err) => setError(err && err.message ? err.message : String(err)))
+          .then(() => setBusy(false));
+      }, []);
+
+      // 挂载时拉一次；不轮询 —— 这是"看一下"的面板，不是监控台
+      useEffect(() => {
+        ensureStyles();
+        load(workspace);
+      }, [workspace]);
+
+      // 会话切了工作区时 scope.cwd 会变，而 workspace 是只取一次的旧值 → 跟着换
+      useEffect(() => {
+        if (cwd && cwd !== workspace) setWorkspace(cwd);
+      }, [cwd]);
+
+      const projects = (state && state.projects) || [];
+      return h(
+        'div',
+        { className: 'pf-root' },
+        h(
+          'div',
+          { className: 'pf-head' },
+          h('h3', null, '产品进度'),
+          h('span', { className: 'pf-muted' }, state ? '项目 ' + projects.length + ' 个' : '读取中…'),
+          h('button', { className: 'pf-btn', onClick: () => load(workspace), disabled: busy }, busy ? '刷新中' : '刷新'),
+        ),
+        error ? h('div', { className: 'pf-err' }, error) : null,
+        state && projects.length === 0
+          ? h(EmptyState, { projectsRoot: state.projectsRoot, metricsRoot: state.metricsRoot })
+          : projects.map((project) => h(ProjectCard, { project, key: project.slug })),
+      );
+    }
+
+    /* ------------------------------------------------------------ 注册 */
+
+    /**
+     * ⚠️ **不能**声明 `inject: ['betterSidebar']`：客户端 inject 只接受字符串数组、没有可选依赖，
+     * 硬依赖在**没装 better-sidebar** 的机器上会让条目永远 pending，而 web boot 把 pending
+     * 当失败 → 整个界面起不来（dsh-memory-delta 2026-09-30 实测踩到，直接进安全模式）。
+     *
+     * 改成运行时可选查找：优先 `ctx.inject([...], cb)` 等服务出现，门面上没有 inject
+     * 就退回有界轮询（40 × 300ms）。读取 `.inject` 本身可能抛（动态包门面不给这个动词），
+     * 所以那一步也在 try 里；轮询里的注册可能落在已释放的 fiber 上，同样收口。
+     */
+    function pickSidebar(ctx) {
+      try {
+        const svc = typeof ctx?.get === 'function' ? ctx.get('betterSidebar') : null;
+        return svc && typeof svc.registerTab === 'function' ? svc : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function registerProductTab(owner, sidebar) {
+      owner.effect(() =>
+        sidebar.registerTab({
+          id: 'dsh-product-flow:products',
+          title: '产品进度',
+          description: '产品进度状态与市场指标：阶段、闸门、文档齐备度、取包与 star 曲线',
+          order: 61,
+          single: true,
+          component: (props) => h(ProductPanel, props),
+        }),
+      );
+    }
+
+    function pollForSidebar(ctx, attempt) {
+      try {
+        const svc = pickSidebar(ctx);
+        if (svc) {
+          registerProductTab(ctx, svc);
+          return;
+        }
+      } catch {
+        return; // 这条 ctx 已经没法注册了（fiber 被释放），别再排下一次
+      }
+      if (attempt >= 40 || typeof setTimeout !== 'function') return;
+      setTimeout(() => pollForSidebar(ctx, attempt + 1), 300);
+    }
+
+    function apply(ctx) {
+      const ready = pickSidebar(ctx);
+      if (ready) {
+        registerProductTab(ctx, ready);
+        return;
+      }
+      let inject = null;
+      try {
+        if (typeof ctx?.inject === 'function') inject = ctx.inject.bind(ctx);
+      } catch {
+        inject = null;
+      }
+      if (inject) {
+        try {
+          inject(['betterSidebar'], (child) => {
+            const svc = pickSidebar(child) || pickSidebar(ctx);
+            if (svc) registerProductTab(child && typeof child.effect === 'function' ? child : ctx, svc);
+          });
+          return;
+        } catch {
+          // 门面拒绝注入 → 落到轮询（老宿主 / 桩环境）
+        }
+      }
+      pollForSidebar(ctx, 0);
+    }
+
+    exports.apply = apply;
+    // 给测试用的额外出口（宿主只认 apply，其余导出无害）
+    exports.ProductPanel = ProductPanel;
+    exports.EmptyState = EmptyState;
+    exports.shortPath = shortPath;
+    exports.ProjectCard = ProjectCard;
+    exports.sparkline = sparkline;
+    exports.ensureStyles = ensureStyles;
+    exports.__pollForSidebar = pollForSidebar;
+    return module.exports;
+  },
+});

@@ -1,0 +1,209 @@
+/**
+ * dsh-product-flow 宿主侧聚合逻辑的测试（零依赖、不碰网络、不碰 DSH）。
+ *
+ * 覆盖的是"面板上会看见什么"这件事本身：发现项目、读流程状态、读指标曲线、
+ * 以及那条只读路由的四个出口（403 / 405 / 400 / 200）与"意外不外泄"的兜底。
+ */
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  buildProductState,
+  createStateRoute,
+  discoverProjects,
+  readFlow,
+  readMetrics,
+  snapshotToPoint,
+  stageLabel,
+  summarizeProject,
+} from '../src/panel.mjs';
+
+let passed = 0;
+let failed = 0;
+function ok(label, condition) {
+  if (condition) passed += 1;
+  else {
+    failed += 1;
+    console.error('  ✗ ' + label);
+  }
+}
+function eq(label, actual, expected) {
+  const a = JSON.stringify(actual);
+  const b = JSON.stringify(expected);
+  ok(label + ' → ' + a, a === b);
+}
+
+/* ------------------------------------------------------------ 夹具 */
+
+const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-product-flow-test-'));
+const metricsRoot = path.join(sandbox, 'metrics');
+const memory = path.join(sandbox, 'dsh-memory-delta');
+const broken = path.join(sandbox, 'broken-project');
+const ignored = path.join(sandbox, 'node_modules', 'some-dep');
+
+fs.mkdirSync(path.join(memory, 'docs', 'product', 'releases', 'v1.3.4'), { recursive: true });
+fs.mkdirSync(path.join(broken, 'docs', 'product'), { recursive: true });
+fs.mkdirSync(path.join(ignored, 'docs', 'product'), { recursive: true });
+fs.mkdirSync(path.join(metricsRoot, 'dsh-memory-delta'), { recursive: true });
+
+fs.writeFileSync(
+  path.join(memory, 'docs', 'product', 'flow.json'),
+  JSON.stringify({
+    schema: 'product-flow/v0',
+    project: 'dsh-memory-delta',
+    current: null,
+    stage: 'idle',
+    gates: { propose: { passed: false, missing: ['用户明确：当前未启动任何新版本', '样例不是待执行计划'] } },
+    updatedAt: '2026-10-15',
+  }),
+);
+fs.writeFileSync(path.join(memory, 'docs', 'product', 'vision.md'), '# 立项\n');
+fs.writeFileSync(path.join(memory, 'docs', 'product', 'backlog.md'), '# 需求池\n');
+fs.writeFileSync(path.join(memory, 'docs', 'product', 'releases', 'v1.3.4', '05-复盘.md'), '# 复盘\n');
+// ⚠️ 故意写坏：面板必须显示"这个项目的 flow.json 坏了"，而不是整块面板报错
+fs.writeFileSync(path.join(broken, 'docs', 'product', 'flow.json'), '{ this is not json');
+// 干扰项：node_modules 里的同名结构绝不能被当成项目
+fs.writeFileSync(path.join(ignored, 'docs', 'product', 'flow.json'), '{}');
+
+const snapshot1 = {
+  ts: '2026-10-14T07:00:00.000Z',
+  date: '2026-10-14',
+  github: { stars: 0, forks: 0, watchers: 0, openIssues: 0 },
+  releases: {
+    'v1.0.0': { downloads: 100, size: 1, published: '2026-09-18T05:26:37Z' },
+    'v1.1.0': { downloads: 900, size: 1, published: '2026-09-20T07:59:09Z' },
+  },
+  gitee: { stars: 0, forks: 0, watches: 1, openIssues: 0 },
+  giteeReleases: { 'v1.0.0': 0, 'v1.1.0': 3 },
+  npm: { version: '1.3.4', lastWeek: null },
+};
+const snapshot2 = {
+  ts: '2026-10-15T07:00:00.000Z',
+  date: '2026-10-15',
+  github: { stars: 1, forks: 0, watchers: 0, openIssues: 2 },
+  releases: {
+    'v1.0.0': { downloads: 170, size: 1, published: '2026-09-18T05:26:37Z' },
+    'v1.1.0': { downloads: 1525, size: 1, published: '2026-09-20T07:59:09Z' },
+    'v1.3.4': { downloads: 7, size: 190528, published: '2026-10-15T03:03:47Z' },
+  },
+  giteeReleases: { 'v1.1.0': 0 },
+  npm: { version: '1.3.4', lastWeek: 12 },
+};
+fs.writeFileSync(
+  path.join(metricsRoot, 'dsh-memory-delta', 'history.jsonl'),
+  [JSON.stringify(snapshot1), 'not-a-json-line', JSON.stringify(snapshot2), ''].join('\n'),
+);
+
+/* ------------------------------------------------------------ 断言 */
+
+eq('阶段 id → 人话', stageLabel('build'), '开发中');
+eq('未知阶段 → 未知', stageLabel('whatever'), '未知');
+
+const discovered = discoverProjects(sandbox).map((p) => p.slug);
+eq('发现项目（跳过 node_modules、按名排序）', discovered, ['broken-project', 'dsh-memory-delta']);
+
+const flowOk = readFlow(memory);
+ok('好 flow.json 能读', flowOk.ok === true);
+eq('坏 flow.json 不抛、只报错', readFlow(broken).ok, false);
+ok('坏 flow.json 的错误可读', /解析失败/.test(readFlow(broken).error));
+
+const point = snapshotToPoint(snapshot2);
+eq('累计取包 = GitHub + Gitee', point.downloadsTotal, 170 + 1525 + 7);
+eq('最新版按 published 时间取', point.latestVersion, 'v1.3.4');
+eq('最新版取包数', point.downloadsLatest, 7);
+eq('star / issue 透传', [point.stars, point.issues], [1, 2]);
+eq('npm 周下载透传', point.npmLastWeek, 12);
+
+const metrics = readMetrics(metricsRoot, 'dsh-memory-delta');
+ok('指标可用', metrics.available === true);
+eq('坏行只丢那一行', metrics.points, 2);
+eq('曲线按日期升序', metrics.series.map((p) => p.date), ['2026-10-14', '2026-10-15']);
+eq('最近一次快照的值', metrics.latest.downloadsTotal, 170 + 1525 + 7);
+const missingMetrics = readMetrics(metricsRoot, 'nope');
+eq('没有采集记录 → available=false', missingMetrics.available, false);
+ok('没有采集记录时给的是人话原因', /采集记录/.test(missingMetrics.reason));
+
+const summary = summarizeProject({ slug: 'dsh-memory-delta', root: memory, metricsRoot });
+eq('摘要里的阶段（原样 + 人话）', [summary.stage, summary.stageLabel], ['idle', '未启动']);
+eq('未通过的闸门', summary.openGates.map((g) => g.stage), ['propose']);
+eq('闸门缺项原样带出', summary.openGates[0].missing.length, 2);
+eq('文档齐备度', [summary.docs.vision, summary.docs.backlog, summary.docs.decisions], [true, true, false]);
+eq('版本目录 + 只数 .md', summary.docs.releases, [{ version: 'v1.3.4', files: ['05-复盘.md'] }]);
+
+const brokenSummary = summarizeProject({ slug: 'broken-project', root: broken, metricsRoot });
+eq('坏项目仍然出现在列表里', brokenSummary.flowOk, false);
+eq('坏项目的阶段退回 unknown', brokenSummary.stage, 'unknown');
+
+const state = buildProductState({ root: sandbox });
+eq('聚合：项目数', state.projectCount, 2);
+eq('聚合：metricsRoot 默认 = <root>/metrics', state.metricsRoot, path.join(sandbox, 'metrics'));
+eq('聚合：ok 标记', state.ok, true);
+const filtered = buildProductState({ root: sandbox, slugs: ['dsh-memory-delta'] });
+eq('聚合：可按 slug 过滤', filtered.projects.map((p) => p.slug), ['dsh-memory-delta']);
+eq('聚合：目录不存在 → 空列表而不是抛', buildProductState({ root: path.join(sandbox, 'nope') }).projectCount, 0);
+
+/* ------------------------------------------------------------ 路由出口 */
+
+function fakeReq({ method = 'POST', body = '', remoteAddress = '127.0.0.1' } = {}) {
+  const chunks = body ? [Buffer.from(body, 'utf8')] : [];
+  return {
+    method,
+    socket: { remoteAddress },
+    async *[Symbol.asyncIterator]() {
+      for (const chunk of chunks) yield chunk;
+    },
+  };
+}
+function fakeRes() {
+  const res = { status: null, headers: null, text: null };
+  res.writeHead = (status, headers) => {
+    res.status = status;
+    res.headers = headers;
+  };
+  res.end = (text) => {
+    res.text = text;
+  };
+  return res;
+}
+async function callRoute(route, options) {
+  const res = fakeRes();
+  await route.handler(fakeReq(options), res);
+  let json = null;
+  try {
+    json = JSON.parse(res.text);
+  } catch {
+    json = null;
+  }
+  return { status: res.status, json };
+}
+
+const route = createStateRoute((input) => buildProductState({ root: input.workspace || sandbox }));
+eq('路由路径', route.path, '/dsh-product-flow/state');
+ok('路由是 exact 匹配', route.kind === 'exact');
+
+const forbidden = await callRoute(route, { remoteAddress: '10.0.0.8' });
+eq('非本机来源 → 403', forbidden.status, 403);
+const wrongMethod = await callRoute(route, { method: 'GET' });
+eq('非 POST → 405', wrongMethod.status, 405);
+const badBody = await callRoute(route, { body: '{oops' });
+eq('body 不是 JSON → 400', badBody.status, 400);
+const emptyBody = await callRoute(route, { body: '' });
+eq('空 body 当作 {}（用进程 cwd）→ 200', emptyBody.status, 200);
+const withWorkspace = await callRoute(route, { body: JSON.stringify({ workspace: sandbox }) });
+eq('带 workspace → 200', withWorkspace.status, 200);
+eq('带 workspace 时用的就是它', withWorkspace.json.projectsRoot, sandbox);
+eq('响应里有项目', withWorkspace.json.projectCount, 2);
+
+const throwing = createStateRoute(() => {
+  throw new Error('故意炸');
+});
+const contained = await callRoute(throwing, { body: '{}' });
+eq('聚合意外 → 500 且仍是 JSON', contained.status, 500);
+ok('意外信息可读', /内部错误/.test(contained.json.error));
+
+/* ------------------------------------------------------------ 收尾 */
+
+fs.rmSync(sandbox, { recursive: true, force: true });
+console.log(`panel-tests: ${passed} 断言通过${failed ? `，${failed} 失败` : ''}`);
+if (failed) process.exit(1);

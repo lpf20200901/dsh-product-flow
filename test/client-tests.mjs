@@ -1,0 +1,177 @@
+/**
+ * dsh-product-flow 客户端 bundle 的测试：不装浏览器、不进 DSH，直接把那个 classic script
+ * 在一个假 `window.__ModuleLoader__` 下跑一遍，然后看它注册了什么页签。
+ *
+ * 三条纪律来自 dsh-memory-delta 的实测教训（见 docs/design.md）：
+ *   1. 页签 id / 标题 / 描述必须齐（0.19+ 的 better-sidebar 宿主不再给兜底描述）；
+ *   2. **绝不能导出 `inject`** —— 声明成硬依赖会让没装 better-sidebar 的机器整个前端起不来；
+ *   3. 服务后到时必须等（`ctx.inject` 优先、有界轮询兜底），而不是一次拿不到就永久放弃。
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, '..');
+const source = fs.readFileSync(path.join(root, 'client', 'client.js'), 'utf8');
+const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+
+let passed = 0;
+let failed = 0;
+function ok(label, condition) {
+  if (condition) passed += 1;
+  else {
+    failed += 1;
+    console.error('  ✗ ' + label);
+  }
+}
+function eq(label, actual, expected) {
+  const a = JSON.stringify(actual);
+  const b = JSON.stringify(expected);
+  ok(label + ' → ' + a, a === b);
+}
+
+/* ------------------------------------------------------------ 静态护栏 */
+
+ok('是 classic script：没有 import 语句', !/^\s*import\s/m.test(source));
+ok('是 classic script：没有 export 语句', !/^\s*export\s/m.test(source));
+ok('顶部向宿主注册自己', /window\.__ModuleLoader__\.load\(/.test(source));
+eq('浏览器模块 id = 包名', /id:\s*'([^']+)'/.exec(source)[1], pkg.name);
+ok('CSS 用数组字面量声明（classic script 里不用模板串）', /const CSS = \[/.test(source));
+ok('没有 </script 序列（会提前闭合宿主页面）', !/<\/script/i.test(source));
+ok('声明了只读面板要用的路由', source.includes("'/dsh-product-flow/state'"));
+
+/* ------------------------------------------------------------ 跑一遍 factory */
+
+let captured = null;
+const fakeWindow = {
+  __ModuleLoader__: {
+    load(config) {
+      captured = config;
+    },
+  },
+};
+const styleTags = [];
+const fakeDocument = {
+  querySelector: () => null,
+  createElement: () => ({ dataset: {}, set textContent(value) { this._text = value; } }),
+  head: { appendChild: (tag) => styleTags.push(tag) },
+};
+const ReactStub = {
+  createElement: (type, props, ...children) => ({ type, props, children }),
+  useState: (initial) => [initial, () => {}],
+  useEffect: () => {},
+  useCallback: (fn) => fn,
+};
+globalThis.window = fakeWindow;
+globalThis.document = fakeDocument;
+
+// 文件是 classic script：用 new Function 提供 window/require 两个自由变量
+// eslint-disable-next-line no-new-func
+const run = new Function('window', 'require', 'console', source);
+run(fakeWindow, (id) => (id === 'react' ? ReactStub : {}), console);
+
+ok('factory 被宿主拿到', captured !== null);
+eq('factory 注册的模块 id', captured.id, pkg.name);
+ok('factory 是函数', typeof captured.factory === 'function');
+
+const exportsObj = captured.factory((id) => (id === 'react' ? ReactStub : {}));
+ok('导出 apply（宿主只认它）', typeof exportsObj.apply === 'function');
+eq('故意不导出 inject（硬依赖会拖垮前端）', exportsObj.inject, undefined);
+ok('导出组件与样式函数（给测试用）', typeof exportsObj.ProductPanel === 'function' && typeof exportsObj.ensureStyles === 'function');
+
+/* ------------------------------------------------------------ 注册行为 */
+
+function fakeCtx(sidebar) {
+  return {
+    effect: (fn) => fn(),
+    get: (name) => (name === 'betterSidebar' ? sidebar : null),
+  };
+}
+function fakeSidebar() {
+  const tabs = [];
+  return { tabs, registerTab: (descriptor) => tabs.push(descriptor) };
+}
+
+const sidebar = fakeSidebar();
+exportsObj.apply(fakeCtx(sidebar));
+eq('注册了一个页签', sidebar.tabs.length, 1);
+eq('页签 id', sidebar.tabs[0].id, 'dsh-product-flow:products');
+eq('页签标题', sidebar.tabs[0].title, '产品进度');
+ok('页签有描述（0.19+ 宿主不再兜底）', typeof sidebar.tabs[0].description === 'string' && sidebar.tabs[0].description.length > 0);
+eq('单实例', sidebar.tabs[0].single, true);
+ok('component 是函数（渲染时才创建元素）', typeof sidebar.tabs[0].component === 'function');
+const element = sidebar.tabs[0].component({ scope: { cwd: 'D:\\x' } });
+eq('component 是 ProductPanel 的薄包装', element.type, exportsObj.ProductPanel);
+const firstFrame = exportsObj.ProductPanel({ scope: { cwd: 'D:\\x' }, metricsRoot: 'M' });
+eq('ProductPanel 首帧的根 class', firstFrame.props.className, 'pf-root');
+ok('首帧有标题与刷新按钮', JSON.stringify(firstFrame).includes('产品进度'));
+
+// 面板不显示带用户名的绝对路径（截图会泄露）—— 家目录折成 ~、长路径只留最后两段
+eq('家目录折成 ~', exportsObj.shortPath('C:\\Users\\李鹏飞\\.dsh'), '~/.dsh');
+eq('长路径只留最后两段', exportsObj.shortPath('D:\\idea2023\\ai'), '…/idea2023/ai');
+eq('短路径原样返回', exportsObj.shortPath('D:\\ai'), 'D:\\ai');
+eq('空值返回空串', exportsObj.shortPath(''), '');
+const emptyFrame = exportsObj.EmptyState({ projectsRoot: 'C:\\Users\\李鹏飞\\ai', metricsRoot: 'C:\\Users\\李鹏飞\\ai\\metrics' });
+const emptyText = JSON.stringify(emptyFrame);
+ok('空态文案里没有用户名', !emptyText.includes('李鹏飞'));
+ok('空态文案里没有盘符路径', !/[A-Za-z]:\\\\/.test(emptyText), emptyText.slice(0, 120));
+
+// 没有 betterSidebar、也没有 inject 的桩环境：退到有界轮询，服务后到也要注册上
+const lateSidebar = fakeSidebar();
+let calls = 0;
+const lateCtx = {
+  effect: (fn) => fn(),
+  get: (name) => {
+    if (name !== 'betterSidebar') return null;
+    calls += 1;
+    // apply 里查一次、轮询第 0 次再查一次 —— 都让它落空，注册要等到 300ms 后的第 1 次轮询
+    return calls >= 3 ? lateSidebar : null;
+  },
+};
+exportsObj.apply(lateCtx);
+eq('服务还没到时先不注册', lateSidebar.tabs.length, 0);
+await new Promise((resolve) => setTimeout(resolve, 420));
+eq('轮询到服务后完成注册', lateSidebar.tabs.length, 1);
+eq('轮询期间查了 3 次以上', calls >= 3, true);
+
+// 轮询是有界的：attempt 到 40 就放弃，不再往下排（否则页面关不掉）
+const neverCtx = { effect: (fn) => fn(), get: () => null };
+exportsObj.__pollForSidebar(neverCtx, 41);
+ok('轮询到上限就停（不抛）', true);
+
+// 门面拒绝/没有 inject 时不能炸：退到轮询即可
+const noInjectCtx = {
+  effect: (fn) => fn(),
+  get: () => null,
+  inject: () => {
+    throw new Error('门面不给 inject');
+  },
+};
+ok('inject 抛错时 apply 不炸', (() => {
+  try {
+    exportsObj.apply(noInjectCtx);
+    return true;
+  } catch {
+    return false;
+  }
+})());
+
+// inject 路径：门面给了 inject 就用它，不该再排轮询
+const injectedSidebar = fakeSidebar();
+let injectedDeps = null;
+const injectCtx = {
+  effect: (fn) => fn(),
+  get: () => null,
+  inject: (deps, cb) => {
+    injectedDeps = deps;
+    cb({ effect: (fn) => fn(), get: () => injectedSidebar });
+  },
+};
+exportsObj.apply(injectCtx);
+eq('inject 声明的依赖', injectedDeps, ['betterSidebar']);
+eq('inject 回调里注册了页签', injectedSidebar.tabs.length, 1);
+
+console.log(`client-tests: ${passed} 断言通过${failed ? `，${failed} 失败` : ''}`);
+if (failed) process.exit(1);

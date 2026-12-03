@@ -1,0 +1,70 @@
+{
+  "name": "dsh-product-flow",
+  "version": "0.1.0",
+  "description": "产品进度：把「产品流程」变成 DSH 里看得见的只读看板 —— 每个项目的阶段与闸门、流程文档齐备度、市场与采用指标。只读、零依赖。",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lpf20200901/dsh-product-flow.git"
+  },
+  "homepage": "https://github.com/lpf20200901/dsh-product-flow#readme",
+  "bugs": {
+    "url": "https://github.com/lpf20200901/dsh-product-flow/issues"
+  },
+  "type": "module",
+  "main": "./src/plugin.mjs",
+  "exports": {
+    ".": "./src/plugin.mjs",
+    "./panel": "./src/panel.mjs",
+    "./client": "./client/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "client",
+    "docs",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "engines": {
+    "dsh": ">=0.2.0-rc.1 <0.3.0-0",
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --check src/plugin.mjs && node --check src/panel.mjs && node --check client/client.js && node test/panel-tests.mjs && node --import ./test/stub-loader.mjs test/plugin-tests.mjs && node test/client-tests.mjs && node test/peer-range-tests.mjs"
+  },
+  "keywords": [
+    "product",
+    "product-progress",
+    "workflow",
+    "dsh",
+    "deepseek-harness",
+    "cordis-plugin",
+    "dashboard"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.2",
+    "@deepseek-ai/dsh": ">=0.2.0-rc.1 <0.3.0-0",
+    "@deepseek-ai/schemastery": "^3.18.2"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh": {
+      "optional": true
+    },
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    }
+  }
+}
