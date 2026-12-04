@@ -119,6 +119,10 @@ const card = exportsObj.ProjectCard({
     flowOk: true,
     openGates: [{ stage: 'propose', label: '提案', missing: ['a', 'b'] }],
     docs: { vision: true, backlog: true, decisions: false, releases: [{ version: 'v1.3.4', files: ['05-复盘.md'] }] },
+    versions: [
+      { version: '1.3.5', state: 'planned', tag: false, release: false, dirty: false, prs: [] },
+      { version: '1.3.4', state: 'released', tag: true, release: true, dirty: true, prs: [{ label: '插件市场', number: 7417, merged: true, state: 'closed', checks: { total: 2, success: 2 } }] },
+    ],
     metrics: {
       available: true,
       points: 18,
@@ -158,6 +162,8 @@ ok('指标显示 Gitee 与 forks/issues', cardText.includes('Gitee') && cardText
 ok('指标显示采集失败', cardText.includes('market.pin'));
 ok('idle 有解释文案', cardText.includes('没有进行中的版本'));
 ok('闸门标题写明是闸门', cardText.includes('闸门「提案」'));
+ok('版本表显示已发布与 PR 合并状态', cardText.includes('pf-versions') && cardText.includes('#7417') && cardText.includes('已合并'));
+ok('版本表把只有文档的版本标成未发布', cardText.includes('1.3.5') && cardText.includes('未发布'));
 
 // 面板不显示带用户名的绝对路径（截图会泄露）—— 家目录折成 ~、长路径只留最后两段
 eq('家目录折成 ~', exportsObj.shortPath('C:\\Users\\李鹏飞\\.dsh'), '~/.dsh');
