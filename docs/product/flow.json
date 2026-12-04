@@ -1,17 +1,12 @@
 {
   "schema": "product-flow/v0",
   "project": "dsh-product-flow",
-  "current": "v0.1.0",
-  "stage": "build",
-  "gates": {
-    "release": {
-      "passed": false,
-      "missing": [
-        "GitHub / Gitee 仓库尚未创建",
-        "v0.1.0 发布记录尚未填写"
-      ]
-    }
-  },
-  "history": [],
-  "updatedAt": "2026-12-03"
+  "current": null,
+  "stage": "released",
+  "stages": ["propose", "design", "build", "verify", "release", "retro"],
+  "gates": {},
+  "history": [
+    { "version": "v0.1.0", "stage": "released", "note": "GitHub/Gitee Release + npm 0.1.0 已发布；市场 PR #20774、推荐目录 PR #1318 待合并" }
+  ],
+  "updatedAt": "2026-12-04"
 }
