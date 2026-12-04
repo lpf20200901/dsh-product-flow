@@ -88,7 +88,7 @@ docs/product/
 ## 测试
 
 ```bash
-npm test        # 131 断言：宿主聚合 48 + 插件集成 26 + 客户端 bundle 41 + peer 16
+npm test        # 136 断言：宿主聚合 53 + 插件集成 26 + 客户端 bundle 41 + peer 16
 ```
 
 - `test/panel-tests.mjs`：发现项目、坏 `flow.json`、坏日志行、路由四个出口（403/405/400/200）与 500 兜底

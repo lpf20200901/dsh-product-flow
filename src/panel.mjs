@@ -278,7 +278,158 @@ export function readMetrics(metricsRoot, slug, { limit = METRICS_LIMIT } = {}) {
 
 /* ------------------------------------------------------------ 聚合 */
 
-/** 单项目摘要：流程状态（可能是坏的）+ 文档 + 指标。 */
+/**
+ * 读本地开发进度（由 tools/bin/dev-progress.mjs 采集）。
+ * 没有文件就是"还没扫描"，不是错误；坏 JSON 也只让这一块缺失。
+ */
+export function readDevProgress(metricsRoot, slug) {
+  const file = path.join(metricsRoot, slug, 'dev-progress.json');
+  const text = readFileText(file);
+  if (text === null) {
+    return { available: false, reason: '还没有本地开发进度（先跑 tools/bin/dev-progress.mjs）', file };
+  }
+  try {
+    const raw = JSON.parse(text);
+    if (!raw || typeof raw !== 'object') throw new Error('不是对象');
+    const steps = Array.isArray(raw.steps)
+      ? raw.steps
+          .filter((s) => s && typeof s === 'object' && typeof s.id === 'string')
+          .map((s) => ({
+            id: s.id,
+            label: typeof s.label === 'string' ? s.label : s.id,
+            status: typeof s.status === 'string' ? s.status : 'unknown',
+          }))
+      : [];
+    const issues = Array.isArray(raw.issues)
+      ? raw.issues
+          .filter((i) => i && typeof i === 'object' && typeof i.text === 'string')
+          .map((i) => ({
+            text: i.text,
+            severity: typeof i.severity === 'string' ? i.severity : 'warning',
+            ref: typeof i.ref === 'string' ? i.ref : null,
+          }))
+      : [];
+    return {
+      available: true,
+      version: typeof raw.version === 'string' ? raw.version : null,
+      latestTag: typeof raw.latestTag === 'string' ? raw.latestTag : null,
+      tags: Array.isArray(raw.tags) ? raw.tags.filter((t) => typeof t === 'string' && t) : [],
+      stage: typeof raw.stage === 'string' ? raw.stage : 'unknown',
+      steps,
+      issues,
+      tests: raw.tests && typeof raw.tests === 'object' ? raw.tests : null,
+      branch: typeof raw.branch === 'string' ? raw.branch : null,
+      head: typeof raw.head === 'string' ? raw.head : null,
+      lastCommit: raw.lastCommit && typeof raw.lastCommit === 'object' ? raw.lastCommit : null,
+      dirtyFiles: Array.isArray(raw.dirtyFiles) ? raw.dirtyFiles.filter((f) => typeof f === 'string') : [],
+      generatedAt: typeof raw.generatedAt === 'string' ? raw.generatedAt : null,
+      file,
+    };
+  } catch (error) {
+    return { available: false, reason: `本地开发进度读不了：${error?.message ?? String(error)}`, file };
+  }
+}
+
+/** 单项目摘要：流程状态（可能是坏的）+ 文档 + 指标 + 本地开发进度。 */
+export function readPrStatus(metricsRoot, slug) {
+  const file = path.join(metricsRoot, slug, 'pr-status.json');
+  const text = readFileText(file);
+  if (text === null) return { available: false, reason: '没有 PR 状态快照', prs: [], release: null, file };
+  try {
+    const raw = JSON.parse(text);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('顶层不是对象');
+    return {
+      available: true,
+      generatedAt: typeof raw.generatedAt === 'string' ? raw.generatedAt : null,
+      prs: Array.isArray(raw.prs) ? raw.prs : [],
+      release: raw.release && typeof raw.release === 'object' ? raw.release : null,
+      errors: Array.isArray(raw.errors) ? raw.errors.filter((e) => typeof e === 'string') : [],
+      file,
+    };
+  } catch (error) {
+    return { available: false, reason: `PR 状态解析失败：${error?.message ?? String(error)}`, prs: [], release: null, file };
+  }
+}
+
+function versionParts(version) {
+  return String(version || '')
+    .replace(/^v/i, '')
+    .split(/[.+-]/)
+    .map((part) => (/^\d+$/.test(part) ? Number(part) : part));
+}
+
+function compareVersions(a, b) {
+  const pa = versionParts(a);
+  const pb = versionParts(b);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    const x = pa[i] ?? 0;
+    const y = pb[i] ?? 0;
+    if (x === y) continue;
+    if (typeof x === 'number' && typeof y === 'number') return x - y;
+    return String(x).localeCompare(String(y));
+  }
+  return 0;
+}
+
+export function buildVersions({ devProgress, docs, history, prStatus, tags } = {}) {
+  const map = new Map();
+  const add = (version, patch) => {
+    const key = String(version || '').replace(/^v/i, '');
+    if (!key) return;
+    const row = map.get(key) || { version: key, docs: 0, tag: false, history: null, prs: [], developing: false, dirty: false };
+    Object.assign(row, patch);
+    map.set(key, row);
+  };
+
+  for (const rel of (docs && Array.isArray(docs.releases) ? docs.releases : [])) {
+    add(rel.version, { docs: Array.isArray(rel.files) ? rel.files.length : 0 });
+  }
+  for (const tag of (Array.isArray(tags) ? tags : [])) add(tag, { tag: true });
+  for (const item of (Array.isArray(history) ? history : [])) {
+    if (!item || typeof item !== 'object' || !item.version) continue;
+    add(item.version, {
+      history: {
+        stage: typeof item.stage === 'string' ? item.stage : null,
+        note: typeof item.note === 'string' ? item.note : null,
+      },
+    });
+  }
+  const currentDev = devProgress && devProgress.available ? devProgress.version : null;
+  const currentStage = devProgress && devProgress.stage ? devProgress.stage : null;
+  if (currentDev) {
+    add(currentDev, {
+      developing: currentStage === 'implementing' || currentStage === 'designing',
+      dirty: Array.isArray(devProgress.dirtyFiles) && devProgress.dirtyFiles.length > 0,
+    });
+  }
+  for (const pr of (prStatus && Array.isArray(prStatus.prs) ? prStatus.prs : [])) {
+    if (!pr || !pr.version) continue;
+    const key = String(pr.version).replace(/^v/i, '');
+    const row = map.get(key) || { version: key, docs: 0, tag: false, history: null, prs: [], developing: false, dirty: false };
+    row.prs.push({
+      label: pr.label || null,
+      number: pr.number ?? null,
+      url: pr.url || null,
+      state: pr.state || null,
+      merged: Boolean(pr.merged),
+      mergeable_state: pr.mergeable_state || 'unknown',
+      checks: pr.checks || null,
+    });
+    map.set(key, row);
+  }
+
+  const rows = [...map.values()].map((row) => {
+    const released = row.tag || row.history?.stage === 'released';
+    return {
+      ...row,
+      state: released ? 'released' : row.developing ? 'developing' : 'planned',
+      release: released,
+    };
+  });
+  rows.sort((a, b) => compareVersions(b.version, a.version));
+  return rows;
+}
+
 export function summarizeProject({ slug, root, metricsRoot }) {
   const flow = readFlow(root);
   const raw = flow.ok ? flow.raw : {};
@@ -289,6 +440,18 @@ export function summarizeProject({ slug, root, metricsRoot }) {
       gates.push({ stage, label: stageLabel(stage), passed: value?.passed === true, missing });
     }
   }
+  const docs = readDocs(root);
+  const metrics = readMetrics(metricsRoot, slug);
+  const devProgress = readDevProgress(metricsRoot, slug);
+  const prStatus = readPrStatus(metricsRoot, slug);
+  const versions = buildVersions({
+    devProgress,
+    docs,
+    history: Array.isArray(raw.history) ? raw.history : [],
+    prStatus,
+    tags: devProgress.tags,
+  });
+
   return {
     slug,
     name: typeof raw.project === 'string' && raw.project ? raw.project : slug,
@@ -301,8 +464,11 @@ export function summarizeProject({ slug, root, metricsRoot }) {
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
     gates,
     openGates: gates.filter((g) => !g.passed),
-    docs: readDocs(root),
-    metrics: readMetrics(metricsRoot, slug),
+    docs,
+    metrics,
+    devProgress,
+    prStatus,
+    versions,
   };
 }
 

@@ -74,6 +74,19 @@ window.__ModuleLoader__.load({
       '.pf-nodata{color:var(--dsh-text-muted,#9aa0a6);font-style:italic}',
       '.pf-list-inline{display:flex;gap:6px;flex-wrap:wrap}',
       '.pf-file{border:1px solid rgba(128,128,128,.25);border-radius:4px;padding:0 5px;font-size:11px}',
+      '.pf-versions{margin:6px 0;border:1px solid rgba(128,128,128,.18);border-radius:6px;overflow:hidden}',
+      '.pf-versions-head,.pf-version-row{display:grid;grid-template-columns:64px 1fr 44px 1.5fr 1.5fr;gap:8px;align-items:center;padding:4px 8px;font-size:11px}',
+      '.pf-versions-head{background:rgba(128,128,128,.08);font-weight:600}',
+      '.pf-version-row{border-top:1px solid rgba(128,128,128,.12)}',
+      '.pf-version-name{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}',
+      '.pf-dev{border-top:1px solid rgba(128,128,128,.2);margin-top:4px;padding-top:6px}',
+      '.pf-dev-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:3px}',
+      '.pf-steps{display:flex;gap:4px;flex-wrap:wrap;margin:2px 0 3px}',
+      '.pf-step{border:1px solid rgba(128,128,128,.3);border-radius:999px;padding:0 7px;font-size:11px}',
+      '.pf-step-done{color:#98c379;border-color:rgba(152,195,121,.5)}',
+      '.pf-step-doing{color:#61afef;border-color:rgba(97,175,239,.55)}',
+      '.pf-step-todo{color:var(--dsh-text-muted,#9aa0a6)}',
+      '.pf-step-blocked{color:#e06c75;border-color:rgba(224,108,117,.55)}',
     ].join('\n');
 
     let styleInjected = false;
@@ -220,6 +233,98 @@ window.__ModuleLoader__.load({
       );
     }
 
+    /** 本地开发进度：版本、步骤、当前问题；数据来自 tools/bin/dev-progress.mjs。 */
+    function devProgressBlock(dev) {
+      if (!dev || !dev.available) return null;
+      const steps = Array.isArray(dev.steps) ? dev.steps : [];
+      const issues = Array.isArray(dev.issues) ? dev.issues : [];
+      const stageText = {
+        idle: '没有进行中的开发',
+        designing: '设计 / 变更说明',
+        implementing: '实现中',
+        released: '已发布',
+      };
+      const stepText = { done: '已完成', doing: '进行中', todo: '待做', blocked: '阻塞', unknown: '未验证' };
+      return h(
+        'div',
+        { className: 'pf-dev' },
+        h(
+          'div',
+          { className: 'pf-dev-head' },
+          h('b', null, '本地开发'),
+          h('span', { className: 'pf-muted' }, (dev.version || '—') + ' · ' + (stageText[dev.stage] || dev.stage || '未知')),
+        ),
+        h(
+          'div',
+          { className: 'pf-steps' },
+          steps.map((step) =>
+            h(
+              'span',
+              { className: 'pf-step pf-step-' + (step.status || 'unknown'), key: 'dev-step:' + step.id },
+              step.label + '：' + (stepText[step.status] || step.status),
+            ),
+          ),
+        ),
+        dev.lastCommit
+          ? h('div', { className: 'pf-line pf-muted' }, '最后提交：' + (dev.lastCommit.subject || '—') + (dev.lastCommit.date ? ' · ' + String(dev.lastCommit.date).slice(0, 10) : ''))
+          : null,
+        dev.branch || dev.head
+          ? h('div', { className: 'pf-line pf-muted' }, '分支：' + (dev.branch || '—') + (dev.head ? ' @ ' + dev.head : ''))
+          : null,
+        issues.length
+          ? h(
+              'div',
+              { className: 'pf-lines' },
+              issues.slice(0, 5).map((issue, index) =>
+                h('div', { className: 'pf-line ' + (issue.severity === 'error' ? 'pf-warn' : 'pf-muted'), key: 'dev-issue:' + index }, '· ' + issue.text),
+              ),
+            )
+          : h('div', { className: 'pf-ok' }, '当前没有需要处理的阻塞项'),
+      );
+    }
+
+    function versionTable(rows) {
+      const list = Array.isArray(rows) ? rows : [];
+      if (!list.length) return null;
+      const prOf = (row, label) =>
+        (row.prs || []).find((p) => p && typeof p.label === 'string' && p.label.indexOf(label) >= 0) || null;
+      const prCell = (p) => {
+        if (!p) return '—';
+        const state = p.merged ? '已合并' : p.state === 'closed' ? '已关闭' : '待合并';
+        const checks = p.checks && Number.isFinite(p.checks.total) ? '，CI ' + (p.checks.success || 0) + '/' + p.checks.total : '';
+        return '#' + p.number + ' ' + state + checks;
+      };
+      const localCell = (row) => {
+        if (row.state === 'developing') return '开发中' + (row.dirty ? '（有未提交）' : '');
+        if (row.state === 'released') return '已发布' + (row.dirty ? '（有未提交）' : '');
+        return '未发布';
+      };
+      return h(
+        'div',
+        { className: 'pf-versions' },
+        h(
+          'div',
+          { className: 'pf-versions-head' },
+          h('span', null, '版本'),
+          h('span', null, '本地'),
+          h('span', null, '发布'),
+          h('span', null, '市场 PR'),
+          h('span', null, '推荐目录 PR'),
+        ),
+        list.map((row) =>
+          h(
+            'div',
+            { className: 'pf-version-row', key: row.version },
+            h('span', { className: 'pf-version-name' }, row.version),
+            h('span', null, localCell(row)),
+            h('span', null, row.release ? '✓' : '—'),
+            h('span', null, prCell(prOf(row, '市场'))),
+            h('span', null, prCell(prOf(row, '推荐'))),
+          ),
+        ),
+      );
+    }
+
     function ProjectCard(props) {
       const project = props.project || {};
       const metrics = project.metrics || {};
@@ -232,7 +337,6 @@ window.__ModuleLoader__.load({
       const comparatorRow = latest.comparators && latest.comparators['dsh-better-sidebar'];
       const comparatorWeek = comparatorRow && Number.isFinite(comparatorRow.lastWeek) ? comparatorRow.lastWeek : null;
       const openGates = Array.isArray(project.openGates) ? project.openGates : [];
-      const releases = (project.docs && project.docs.releases) || [];
       const chips = [];
       chips.push(
         h(
@@ -266,14 +370,14 @@ window.__ModuleLoader__.load({
               ),
             )
           : h('div', { className: 'pf-ok' }, '闸门没有未通过的项'),
+        devProgressBlock(project.devProgress),
         h(
           'div',
           { className: 'pf-docs' },
           docDot('立项', !!(project.docs && project.docs.vision)),
           docDot('需求池', !!(project.docs && project.docs.backlog)),
           docDot('决策', !!(project.docs && project.docs.decisions)),
-          h('span', { className: 'pf-muted' }, '版本 ' + releases.length + ' 个'),
-          h('span', { className: 'pf-list-inline' }, releases.slice(0, 4).map((r) => h('span', { className: 'pf-file', key: r.version }, r.version + ' (' + r.files.length + ')'))),
+          versionTable(project.versions),
         ),
         metrics.available
           ? h(

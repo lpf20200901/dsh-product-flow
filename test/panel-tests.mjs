@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   buildProductState,
+  buildVersions,
   createStateRoute,
   discoverProjects,
   readFlow,
@@ -213,6 +214,20 @@ eq('聚合意外 → 500 且仍是 JSON', contained.status, 500);
 ok('意外信息可读', /内部错误/.test(contained.json.error));
 
 /* ------------------------------------------------------------ 收尾 */
+
+const versions = buildVersions({
+  docs: { releases: [{ version: 'v1.3.5', files: [{}, {}] }, { version: 'v1.3.4', files: [{}] }] },
+  tags: ['v1.3.4'],
+  history: [{ version: 'v1.3.4', stage: 'released', note: '已发' }],
+  devProgress: { available: true, version: '1.3.5', stage: 'implementing', dirtyFiles: ['?? docs/product/'], tags: ['v1.3.4'] },
+  prStatus: { prs: [{ version: 'v1.3.4', label: '插件市场', number: 1, merged: true }] },
+});
+eq('版本表按新到旧排序', versions.map((v) => v.version), ['1.3.5', '1.3.4']);
+eq('只有文档、没有 tag、当前在开发的版本是 developing', versions[0].state, 'developing');
+eq('有 tag 的版本是 released', versions[1].state, 'released');
+eq('PR 挂到对应版本', versions[1].prs[0].number, 1);
+const planned = buildVersions({ docs: { releases: [{ version: 'v9.9.9', files: [{}] }] } });
+eq('只有文档、没有 tag、也不是当前开发版 → planned', planned[0].state, 'planned');
 
 fs.rmSync(sandbox, { recursive: true, force: true });
 console.log(`panel-tests: ${passed} 断言通过${failed ? `，${failed} 失败` : ''}`);
