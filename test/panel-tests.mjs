@@ -218,6 +218,7 @@ ok('意外信息可读', /内部错误/.test(contained.json.error));
 const versions = buildVersions({
   docs: { releases: [{ version: 'v1.3.5', files: [{}, {}] }, { version: 'v1.3.4', files: [{}] }] },
   tags: ['v1.3.4'],
+  tagDates: { 'v1.3.4': '2026-10-15' },
   history: [{ version: 'v1.3.4', stage: 'released', note: '已发' }],
   devProgress: { available: true, version: '1.3.5', stage: 'implementing', dirtyFiles: ['?? docs/product/'], tags: ['v1.3.4'] },
   prStatus: { prs: [{ version: 'v1.3.4', label: '插件市场', number: 1, merged: true }] },
@@ -226,6 +227,7 @@ eq('版本表按新到旧排序', versions.map((v) => v.version), ['1.3.5', '1.3
 eq('只有文档、没有 tag、当前在开发的版本是 developing', versions[0].state, 'developing');
 eq('有 tag 的版本是 released', versions[1].state, 'released');
 eq('PR 挂到对应版本', versions[1].prs[0].number, 1);
+eq('版本表带 tag 的发布日期', versions[1].publishedAt, '2026-10-15');
 const planned = buildVersions({ docs: { releases: [{ version: 'v9.9.9', files: [{}] }] } });
 eq('只有文档、没有 tag、也不是当前开发版 → planned', planned[0].state, 'planned');
 

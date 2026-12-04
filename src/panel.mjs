@@ -314,6 +314,7 @@ export function readDevProgress(metricsRoot, slug) {
       version: typeof raw.version === 'string' ? raw.version : null,
       latestTag: typeof raw.latestTag === 'string' ? raw.latestTag : null,
       tags: Array.isArray(raw.tags) ? raw.tags.filter((t) => typeof t === 'string' && t) : [],
+      tagDates: raw.tagDates && typeof raw.tagDates === 'object' && !Array.isArray(raw.tagDates) ? raw.tagDates : {},
       stage: typeof raw.stage === 'string' ? raw.stage : 'unknown',
       steps,
       issues,
@@ -371,12 +372,28 @@ function compareVersions(a, b) {
   return 0;
 }
 
-export function buildVersions({ devProgress, docs, history, prStatus, tags } = {}) {
+export function buildVersions({ devProgress, docs, history, prStatus, tags, tagDates } = {}) {
   const map = new Map();
+  const dateOf = (version) => {
+    const key = String(version || '');
+    return (
+      (tagDates && typeof tagDates === 'object' ? tagDates[key] ?? tagDates[key.replace(/^v/i, '')] : null) ||
+      null
+    );
+  };
   const add = (version, patch) => {
     const key = String(version || '').replace(/^v/i, '');
     if (!key) return;
-    const row = map.get(key) || { version: key, docs: 0, tag: false, history: null, prs: [], developing: false, dirty: false };
+    const row = map.get(key) || {
+      version: key,
+      docs: 0,
+      tag: false,
+      history: null,
+      prs: [],
+      developing: false,
+      dirty: false,
+      publishedAt: null,
+    };
     Object.assign(row, patch);
     map.set(key, row);
   };
@@ -384,7 +401,7 @@ export function buildVersions({ devProgress, docs, history, prStatus, tags } = {
   for (const rel of (docs && Array.isArray(docs.releases) ? docs.releases : [])) {
     add(rel.version, { docs: Array.isArray(rel.files) ? rel.files.length : 0 });
   }
-  for (const tag of (Array.isArray(tags) ? tags : [])) add(tag, { tag: true });
+  for (const tag of (Array.isArray(tags) ? tags : [])) add(tag, { tag: true, publishedAt: dateOf(tag) });
   for (const item of (Array.isArray(history) ? history : [])) {
     if (!item || typeof item !== 'object' || !item.version) continue;
     add(item.version, {
@@ -392,6 +409,7 @@ export function buildVersions({ devProgress, docs, history, prStatus, tags } = {
         stage: typeof item.stage === 'string' ? item.stage : null,
         note: typeof item.note === 'string' ? item.note : null,
       },
+      publishedAt: dateOf(item.version) || (typeof item.date === 'string' ? item.date : null),
     });
   }
   const currentDev = devProgress && devProgress.available ? devProgress.version : null;
@@ -405,7 +423,16 @@ export function buildVersions({ devProgress, docs, history, prStatus, tags } = {
   for (const pr of (prStatus && Array.isArray(prStatus.prs) ? prStatus.prs : [])) {
     if (!pr || !pr.version) continue;
     const key = String(pr.version).replace(/^v/i, '');
-    const row = map.get(key) || { version: key, docs: 0, tag: false, history: null, prs: [], developing: false, dirty: false };
+    const row = map.get(key) || {
+      version: key,
+      docs: 0,
+      tag: false,
+      history: null,
+      prs: [],
+      developing: false,
+      dirty: false,
+      publishedAt: null,
+    };
     row.prs.push({
       label: pr.label || null,
       number: pr.number ?? null,
@@ -450,6 +477,7 @@ export function summarizeProject({ slug, root, metricsRoot }) {
     history: Array.isArray(raw.history) ? raw.history : [],
     prStatus,
     tags: devProgress.tags,
+    tagDates: devProgress.tagDates,
   });
 
   return {

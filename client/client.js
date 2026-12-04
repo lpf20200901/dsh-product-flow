@@ -31,7 +31,9 @@ window.__ModuleLoader__.load({
 
     // 注意：模板字符串里**不能出现反引号**（CSS 注释里也不行），否则提前闭合。
     const CSS = [
-      '.pf-root{font-size:12px;line-height:1.6;color:var(--dsh-text,#e6e6e6);padding:8px 10px 24px}',
+      '.pf-root{font-size:12px;line-height:1.6;color:var(--dsh-text,#e6e6e6);padding:8px 10px 24px;height:100%;min-height:0;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}',
+      '.pf-root::-webkit-scrollbar{width:8px}',
+      '.pf-root::-webkit-scrollbar-thumb{background:rgba(128,128,128,.35);border-radius:4px}',
       '.pf-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}',
       '.pf-head h3{margin:0;font-size:13px;font-weight:600}',
       '.pf-muted{color:var(--dsh-text-muted,#9aa0a6)}',
@@ -40,6 +42,9 @@ window.__ModuleLoader__.load({
       '.pf-err{color:#e06c75;border:1px solid rgba(224,108,117,.4);border-radius:6px;padding:6px 8px;margin:6px 0}',
       '.pf-empty{border:1px dashed rgba(128,128,128,.35);border-radius:6px;padding:10px}',
       '.pf-card{border:1px solid rgba(128,128,128,.25);border-radius:8px;padding:8px 10px;margin-bottom:10px}',
+      '.pf-card-toggle{display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%;background:none;border:0;color:inherit;padding:0;text-align:left;cursor:pointer;font:inherit}',
+      '.pf-caret{width:12px;flex:none;color:var(--dsh-text-muted,#9aa0a6);font-size:10px}',
+      '.pf-card.pf-collapsed > :not(.pf-card-head){display:none}',
       '.pf-card-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px}',
       '.pf-name{font-weight:600}',
       '.pf-chip{border:1px solid rgba(128,128,128,.35);border-radius:999px;padding:0 7px;font-size:11px}',
@@ -75,7 +80,8 @@ window.__ModuleLoader__.load({
       '.pf-list-inline{display:flex;gap:6px;flex-wrap:wrap}',
       '.pf-file{border:1px solid rgba(128,128,128,.25);border-radius:4px;padding:0 5px;font-size:11px}',
       '.pf-versions{margin:6px 0;border:1px solid rgba(128,128,128,.18);border-radius:6px;overflow:hidden}',
-      '.pf-versions-head,.pf-version-row{display:grid;grid-template-columns:64px 1fr 44px 1.5fr 1.5fr;gap:8px;align-items:center;padding:4px 8px;font-size:11px}',
+      '.pf-versions-toggle{display:flex;align-items:center;gap:6px;width:100%;background:rgba(128,128,128,.06);border:0;color:inherit;padding:4px 8px;text-align:left;cursor:pointer;font:inherit}',
+      '.pf-versions-head,.pf-version-row{display:grid;grid-template-columns:64px 1fr 44px 1.5fr 1.5fr 72px;gap:8px;align-items:center;padding:4px 8px;font-size:11px}',
       '.pf-versions-head{background:rgba(128,128,128,.08);font-weight:600}',
       '.pf-version-row{border-top:1px solid rgba(128,128,128,.12)}',
       '.pf-version-name{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}',
@@ -283,9 +289,9 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function versionTable(rows) {
-      const list = Array.isArray(rows) ? rows : [];
-      if (!list.length) return null;
+    function versionTable(rows, defaultOpen) {
+      rows = Array.isArray(rows) ? rows : [];
+      if (!rows.length) return null;
       const prOf = (row, label) =>
         (row.prs || []).find((p) => p && typeof p.label === 'string' && p.label.indexOf(label) >= 0) || null;
       const prCell = (p) => {
@@ -299,27 +305,39 @@ window.__ModuleLoader__.load({
         if (row.state === 'released') return '已发布' + (row.dirty ? '（有未提交）' : '');
         return '未发布';
       };
+      const dateCell = (row) => (row.publishedAt ? String(row.publishedAt).slice(0, 10) : '—');
       return h(
-        'div',
-        { className: 'pf-versions' },
+        'details',
+        { className: 'pf-versions', open: defaultOpen === true },
+        h(
+          'summary',
+          { className: 'pf-versions-toggle' },
+          h('span', null, '版本 ' + rows.length + ' 个'),
+        ),
         h(
           'div',
-          { className: 'pf-versions-head' },
-          h('span', null, '版本'),
-          h('span', null, '本地'),
-          h('span', null, '发布'),
-          h('span', null, '市场 PR'),
-          h('span', null, '推荐目录 PR'),
-        ),
-        list.map((row) =>
+          { className: 'pf-versions-body' },
           h(
             'div',
-            { className: 'pf-version-row', key: row.version },
-            h('span', { className: 'pf-version-name' }, row.version),
-            h('span', null, localCell(row)),
-            h('span', null, row.release ? '✓' : '—'),
-            h('span', null, prCell(prOf(row, '市场'))),
-            h('span', null, prCell(prOf(row, '推荐'))),
+            { className: 'pf-versions-head' },
+            h('span', null, '版本'),
+            h('span', null, '本地'),
+            h('span', null, '发布'),
+            h('span', null, '市场 PR'),
+            h('span', null, '推荐目录 PR'),
+            h('span', null, '发布日'),
+          ),
+          rows.map((row) =>
+            h(
+              'div',
+              { className: 'pf-version-row', key: row.version },
+              h('span', { className: 'pf-version-name' }, row.version),
+              h('span', null, localCell(row)),
+              h('span', null, row.release ? '✓' : '—'),
+              h('span', null, prCell(prOf(row, '市场'))),
+              h('span', null, prCell(prOf(row, '推荐'))),
+              h('span', null, dateCell(row)),
+            ),
           ),
         ),
       );
@@ -327,6 +345,7 @@ window.__ModuleLoader__.load({
 
     function ProjectCard(props) {
       const project = props.project || {};
+      const [open, setOpen] = useState(props.defaultOpen !== false);
       const metrics = project.metrics || {};
       const latest = metrics.latest || {};
       const previous = metrics.previous || null;
@@ -349,8 +368,19 @@ window.__ModuleLoader__.load({
 
       return h(
         'div',
-        { className: 'pf-card', key: project.slug },
-        h('div', { className: 'pf-card-head' }, h('span', { className: 'pf-name' }, project.name || project.slug), chips),
+        { className: 'pf-card' + (open ? '' : ' pf-collapsed'), key: project.slug },
+        h(
+          'button',
+          {
+            className: 'pf-card-head pf-card-toggle',
+            type: 'button',
+            onClick: () => setOpen((value) => !value),
+            'aria-expanded': open,
+          },
+          h('span', { className: 'pf-caret' }, open ? '▾' : '▸'),
+          h('span', { className: 'pf-name' }, project.name || project.slug),
+          chips,
+        ),
         project.flowOk === false ? h('div', { className: 'pf-warn' }, project.flowError || 'flow.json 读不到') : null,
         project.stage === 'idle'
           ? h('div', { className: 'pf-muted' }, '当前没有进行中的版本（flow.json 里 stage=idle、current=null）；下面的「闸门」是下一个版本启动前还缺的检查项。')
@@ -377,7 +407,7 @@ window.__ModuleLoader__.load({
           docDot('立项', !!(project.docs && project.docs.vision)),
           docDot('需求池', !!(project.docs && project.docs.backlog)),
           docDot('决策', !!(project.docs && project.docs.decisions)),
-          versionTable(project.versions),
+          versionTable(project.versions, project.versionsOpen === true),
         ),
         metrics.available
           ? h(
@@ -501,7 +531,7 @@ window.__ModuleLoader__.load({
         error ? h('div', { className: 'pf-err' }, error) : null,
         state && projects.length === 0
           ? h(EmptyState, { projectsRoot: state.projectsRoot, metricsRoot: state.metricsRoot })
-          : projects.map((project) => h(ProjectCard, { project, key: project.slug })),
+          : projects.map((project, index) => h(ProjectCard, { project, key: project.slug, defaultOpen: index === 0 })),
       );
     }
 
