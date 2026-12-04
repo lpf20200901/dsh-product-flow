@@ -5,7 +5,7 @@
 中文名是 **产品进度**；包名仍是 `dsh-product-flow`。`product-flow` 是它读取的流程契约名（`docs/product/flow.json`），不是插件的显示名 —— 插件做的是「看进度」，不是「规定流程」。
 
 - 侧边栏多一个 **「产品」** 页签：列出工作区里所有带 `docs/product/flow.json` 的项目
-- 每张卡：**阶段**、**未通过的闸门缺哪几项**、**文档齐备度**、**市场指标**（累计取包 / 最新版取包 / star / npm 周下载 + 迷你趋势线）
+- 每张卡：**阶段**、**未通过的闸门缺哪几项**、**文档齐备度**、**市场指标**（累计/最新版/分版本取包、npm 日/周/月、GitHub/Gitee 统计、环比 + 迷你趋势线；采集失败会单独标出）
 - **只读**：面板不写任何文件，也不联网 —— 它读两处本地数据，见下
 
 ## 给谁用 · 什么场景
@@ -81,13 +81,14 @@ docs/product/
 - **阶段 chip**：`idle / propose / design / build / verify / release / retro / released`
 - **闸门**：`gates.<阶段>.passed = false` 时列出 `missing`（最多 3 条，多的折叠）
 - **文档圆点**：vision / backlog / DECISIONS 在不在；`releases/` 下每个版本目录里有几份文档
-- **KPI 四格**：累计取包（GitHub + Gitee）、最新版取包、GitHub star、npm 周下载
+- **指标区**：累计取包（GitHub + Gitee）、最新版与分版本取包、npm 日/周/月下载、GitHub/Gitee star·fork·issue、与上一条快照的环比
+- **数据状态**：快照条数、最近日期、采集失败项（例如 `market.pin`）都直接标出
 - **迷你趋势**：近 90 条快照的取包数折线（内联 SVG，无依赖）
 
 ## 测试
 
 ```bash
-npm test        # 101 断言：宿主聚合 40 + 插件集成 26 + 客户端 bundle 35
+npm test        # 131 断言：宿主聚合 48 + 插件集成 26 + 客户端 bundle 41 + peer 16
 ```
 
 - `test/panel-tests.mjs`：发现项目、坏 `flow.json`、坏日志行、路由四个出口（403/405/400/200）与 500 兜底

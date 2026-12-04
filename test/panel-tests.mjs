@@ -74,9 +74,9 @@ const snapshot1 = {
     'v1.0.0': { downloads: 100, size: 1, published: '2026-09-18T05:26:37Z' },
     'v1.1.0': { downloads: 900, size: 1, published: '2026-09-20T07:59:09Z' },
   },
-  gitee: { stars: 0, forks: 0, watches: 1, openIssues: 0 },
+  gitee: { stars: 0, forks: 0, watches: 1, openIssues: 4 },
   giteeReleases: { 'v1.0.0': 0, 'v1.1.0': 3 },
-  npm: { version: '1.3.4', lastWeek: null },
+  npm: { version: '1.3.4', lastDay: 3, lastWeek: 8, lastMonth: 20 },
 };
 const snapshot2 = {
   ts: '2026-10-15T07:00:00.000Z',
@@ -87,8 +87,10 @@ const snapshot2 = {
     'v1.1.0': { downloads: 1525, size: 1, published: '2026-09-20T07:59:09Z' },
     'v1.3.4': { downloads: 7, size: 190528, published: '2026-10-15T03:03:47Z' },
   },
+  gitee: { stars: 1, forks: 2, watches: 3, openIssues: 5 },
   giteeReleases: { 'v1.1.0': 0 },
-  npm: { version: '1.3.4', lastWeek: 12 },
+  npm: { version: '1.3.4', lastDay: 5, lastWeek: 12, lastMonth: 30 },
+  errors: ['market.pin: fetch failed'],
 };
 fs.writeFileSync(
   path.join(metricsRoot, 'dsh-memory-delta', 'history.jsonl'),
@@ -113,13 +115,21 @@ eq('累计取包 = GitHub + Gitee', point.downloadsTotal, 170 + 1525 + 7);
 eq('最新版按 published 时间取', point.latestVersion, 'v1.3.4');
 eq('最新版取包数', point.downloadsLatest, 7);
 eq('star / issue 透传', [point.stars, point.issues], [1, 2]);
-eq('npm 周下载透传', point.npmLastWeek, 12);
+eq('npm 日/周/月下载透传', [point.npmLastDay, point.npmLastWeek, point.npmLastMonth], [5, 12, 30]);
+eq('分版本按发布时间倒序', point.downloadsByVersion.map((v) => v.version), ['v1.3.4', 'v1.1.0', 'v1.0.0']);
+eq('分版本下载数', point.downloadsByVersion[1].downloads, 1525);
+eq('Gitee 统计透传', [point.gitee.stars, point.gitee.forks, point.gitee.watches, point.gitee.openIssues], [1, 2, 3, 5]);
+eq('采集错误透传', point.errors, ['market.pin: fetch failed']);
 
 const metrics = readMetrics(metricsRoot, 'dsh-memory-delta');
 ok('指标可用', metrics.available === true);
 eq('坏行只丢那一行', metrics.points, 2);
 eq('曲线按日期升序', metrics.series.map((p) => p.date), ['2026-10-14', '2026-10-15']);
 eq('最近一次快照的值', metrics.latest.downloadsTotal, 170 + 1525 + 7);
+eq('上一条快照', metrics.previous.date, '2026-10-14');
+eq('累计取包环比', metrics.delta.downloadsTotal, 699);
+eq('npm 周下载环比', metrics.delta.npmLastWeek, 4);
+eq('同版本分项环比', metrics.latest.downloadsByVersion.find((v) => v.version === 'v1.1.0').delta, 625);
 const missingMetrics = readMetrics(metricsRoot, 'nope');
 eq('没有采集记录 → available=false', missingMetrics.available, false);
 ok('没有采集记录时给的是人话原因', /采集记录/.test(missingMetrics.reason));

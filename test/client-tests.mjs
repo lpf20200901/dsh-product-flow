@@ -108,6 +108,57 @@ const firstFrame = exportsObj.ProductPanel({ scope: { cwd: 'D:\\x' }, metricsRoo
 eq('ProductPanel 首帧的根 class', firstFrame.props.className, 'pf-root');
 ok('首帧有标题与刷新按钮', JSON.stringify(firstFrame).includes('产品进度'));
 
+// 指标卡：分版本、npm 日/月、Gitee、环比、采集失败都要能落到 DOM 上
+const card = exportsObj.ProjectCard({
+  project: {
+    slug: 'dsh-memory-delta',
+    name: 'dsh-memory-delta',
+    stage: 'idle',
+    stageLabel: '未启动',
+    current: null,
+    flowOk: true,
+    openGates: [{ stage: 'propose', label: '提案', missing: ['a', 'b'] }],
+    docs: { vision: true, backlog: true, decisions: false, releases: [{ version: 'v1.3.4', files: ['05-复盘.md'] }] },
+    metrics: {
+      available: true,
+      points: 18,
+      previous: { date: '2026-12-03' },
+      delta: { downloadsTotal: 12, downloadsLatest: 11, npmLastWeek: -15, stars: 0, forks: 0, issues: 0, downloadsGitee: 0 },
+      latest: {
+        date: '2026-12-04',
+        downloadsGithub: 3898,
+        downloadsGitee: 0,
+        downloadsTotal: 3898,
+        downloadsLatest: 1433,
+        latestVersion: 'v1.3.4',
+        stars: 3,
+        forks: 0,
+        issues: 0,
+        npmVersion: '1.3.4',
+        npmLastDay: 24,
+        npmLastWeek: 255,
+        npmLastMonth: 1188,
+        gitee: { stars: 0, forks: 0 },
+        downloadsByVersion: [
+          { version: 'v1.3.4', downloads: 1433, delta: 11, published: '2026-10-15T03:03:47Z' },
+          { version: 'v1.3.3', downloads: 659, delta: 1, published: '2026-10-01T12:05:30Z' },
+        ],
+        errors: ['market.pin: fetch failed'],
+        marketPin: 'v1.3.4',
+        comparators: { 'dsh-better-sidebar': { lastWeek: 61673 } },
+      },
+      series: [{ downloadsTotal: 3886 }, { downloadsTotal: 3898 }],
+    },
+  },
+});
+const cardText = JSON.stringify(card);
+ok('指标显示分版本与千分位', cardText.includes('v1.3.4') && cardText.includes('1,433'));
+ok('指标显示 npm 日/月', cardText.includes('昨日') && cardText.includes('1,188'));
+ok('指标显示 Gitee 与 forks/issues', cardText.includes('Gitee') && cardText.includes('issues'));
+ok('指标显示采集失败', cardText.includes('market.pin'));
+ok('idle 有解释文案', cardText.includes('没有进行中的版本'));
+ok('闸门标题写明是闸门', cardText.includes('闸门「提案」'));
+
 // 面板不显示带用户名的绝对路径（截图会泄露）—— 家目录折成 ~、长路径只留最后两段
 eq('家目录折成 ~', exportsObj.shortPath('C:\\Users\\李鹏飞\\.dsh'), '~/.dsh');
 eq('长路径只留最后两段', exportsObj.shortPath('D:\\idea2023\\ai'), '…/idea2023/ai');

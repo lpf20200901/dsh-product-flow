@@ -171,14 +171,25 @@ export function snapshotToPoint(snapshot) {
   let downloadsGithub = 0;
   let latestTag = null;
   let latestPublished = '';
+  const downloadsByVersion = [];
   for (const [tag, info] of Object.entries(releases)) {
-    downloadsGithub += Number(info?.downloads) || 0;
+    const downloads = Number(info?.downloads) || 0;
     const published = typeof info?.published === 'string' ? info.published : '';
+    downloadsGithub += downloads;
+    downloadsByVersion.push({
+      version: tag,
+      downloads,
+      published,
+      size: Number(info?.size) || 0,
+    });
     if (published >= latestPublished) {
       latestPublished = published;
       latestTag = tag;
     }
   }
+  downloadsByVersion.sort((a, b) => b.published.localeCompare(a.published) || b.version.localeCompare(a.version));
+
+  const errors = Array.isArray(s.errors) ? s.errors.filter((item) => typeof item === 'string' && item) : [];
 
   return {
     date: typeof s.date === 'string' ? s.date : null,
@@ -186,13 +197,28 @@ export function snapshotToPoint(snapshot) {
     stars: Number(s.github?.stars) || 0,
     forks: Number(s.github?.forks) || 0,
     issues: Number(s.github?.openIssues) || 0,
+    watches: Number(s.github?.watchers) || 0,
+    pushedAt: typeof s.github?.pushedAt === 'string' ? s.github.pushedAt : null,
     downloadsGithub,
     downloadsGitee: giteeDownloads,
     downloadsTotal: downloadsGithub + giteeDownloads,
+    downloadsByVersion,
+    releaseCount: downloadsByVersion.length,
     latestVersion: latestTag,
     downloadsLatest: latestTag ? Number(releases[latestTag]?.downloads) || 0 : 0,
     npmVersion: typeof s.npm?.version === 'string' ? s.npm.version : null,
+    npmLastDay: Number.isFinite(s.npm?.lastDay) ? s.npm.lastDay : null,
     npmLastWeek: Number.isFinite(s.npm?.lastWeek) ? s.npm.lastWeek : null,
+    npmLastMonth: Number.isFinite(s.npm?.lastMonth) ? s.npm.lastMonth : null,
+    gitee: {
+      stars: Number(s.gitee?.stars) || 0,
+      forks: Number(s.gitee?.forks) || 0,
+      watches: Number(s.gitee?.watches) || 0,
+      openIssues: Number(s.gitee?.openIssues) || 0,
+    },
+    comparators: s.comparators && typeof s.comparators === 'object' && !Array.isArray(s.comparators) ? s.comparators : {},
+    marketPin: typeof s.market?.pin === 'string' ? s.market.pin : null,
+    errors,
   };
 }
 
@@ -219,7 +245,35 @@ export function readMetrics(metricsRoot, slug, { limit = METRICS_LIMIT } = {}) {
   }
   const series = snapshots.map(snapshotToPoint).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const latest = series[series.length - 1];
-  return { available: true, points: series.length, latest, series, file, updatedAt: latest.ts };
+  const previous = series.length > 1 ? series[series.length - 2] : null;
+
+  const diff = (key) => {
+    if (!previous) return null;
+    const before = previous[key];
+    const after = latest[key];
+    return Number.isFinite(before) && Number.isFinite(after) ? after - before : null;
+  };
+
+  // 分版本环比：同版本才比较；新发布的版本没有可比的上一条，给 null 而不是编一个 0。
+  for (const row of latest.downloadsByVersion) {
+    const before = previous && previous.downloadsByVersion.find((item) => item.version === row.version);
+    row.delta = before ? row.downloads - before.downloads : null;
+  }
+
+  const delta = {
+    downloadsTotal: diff('downloadsTotal'),
+    // 版本切换时把“最新版”跟旧版相减会误导，宁可不给 delta
+    downloadsLatest: latest.latestVersion === previous?.latestVersion ? diff('downloadsLatest') : null,
+    downloadsGitee: diff('downloadsGitee'),
+    npmLastDay: diff('npmLastDay'),
+    npmLastWeek: diff('npmLastWeek'),
+    npmLastMonth: diff('npmLastMonth'),
+    stars: diff('stars'),
+    forks: diff('forks'),
+    issues: diff('issues'),
+  };
+
+  return { available: true, points: series.length, latest, previous, delta, series, file, updatedAt: latest.ts };
 }
 
 /* ------------------------------------------------------------ 聚合 */

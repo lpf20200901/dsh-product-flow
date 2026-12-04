@@ -57,10 +57,18 @@ window.__ModuleLoader__.load({
       '.pf-mark-on{background:#98c379}',
       '.pf-mark-off{background:rgba(128,128,128,.45)}',
       '.pf-metrics{border-top:1px solid rgba(128,128,128,.2);margin-top:4px;padding-top:6px}',
-      '.pf-kpis{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:4px}',
-      '.pf-kpi{display:flex;flex-direction:column}',
-      '.pf-kpi b{font-size:15px;font-weight:600}',
-      '.pf-kpi span{font-size:11px}',
+      '.pf-metrics-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:3px}',
+      '.pf-metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 14px;margin:2px 0 3px}',
+      '.pf-metric{min-width:0}',
+      '.pf-metric-label{display:block;font-size:11px}',
+      '.pf-metric b{font-size:15px;font-weight:600}',
+      '.pf-metric small{display:block;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.pf-delta{font-size:11px;margin-left:4px}',
+      '.pf-delta-up{color:#98c379}',
+      '.pf-delta-down{color:#e06c75}',
+      '.pf-delta-flat{color:var(--dsh-text-muted,#9aa0a6)}',
+      '.pf-lines{margin:2px 0 3px}',
+      '.pf-line{margin:1px 0}',
       '.pf-spark{width:100%;height:40px;color:#61afef;display:block;margin:2px 0}',
       '.pf-foot{margin-top:2px}',
       '.pf-nodata{color:var(--dsh-text-muted,#9aa0a6);font-style:italic}',
@@ -137,9 +145,54 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function kpi(label, value) {
-      const text = typeof value === 'number' && isFinite(value) ? String(value) : '—';
-      return h('div', { className: 'pf-kpi', key: 'kpi:' + label }, h('b', null, text), h('span', { className: 'pf-muted' }, label));
+    function formatNumber(value) {
+      if (typeof value !== 'number' || !isFinite(value)) return '—';
+      return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    }
+
+    function signed(value) {
+      if (typeof value !== 'number' || !isFinite(value)) return '—';
+      return (value > 0 ? '+' : '') + formatNumber(value);
+    }
+
+    function deltaNode(value) {
+      if (typeof value !== 'number' || !isFinite(value)) return null;
+      const tone = value > 0 ? 'pf-delta-up' : value < 0 ? 'pf-delta-down' : 'pf-delta-flat';
+      return h('span', { className: 'pf-delta ' + tone }, signed(value));
+    }
+
+    /** 一格指标：数值 + 环比 + 一行口径说明。 */
+    function metricItem(label, value, delta, detail) {
+      return h(
+        'div',
+        { className: 'pf-metric', key: 'metric:' + label },
+        h('span', { className: 'pf-metric-label pf-muted' }, label),
+        h('div', null, h('b', null, formatNumber(value)), deltaNode(delta)),
+        detail ? h('small', { className: 'pf-muted' }, detail) : null,
+      );
+    }
+
+    /** 分版本取包：只展开前 4 个版本，其余只报个数与合计，避免面板被版本表淹没。 */
+    function versionDownloads(rows) {
+      const list = Array.isArray(rows) ? rows : [];
+      if (list.length === 0) return h('div', { className: 'pf-line pf-muted' }, '分版本：暂无数据');
+      const shown = list.slice(0, 4);
+      const rest = list.slice(4);
+      const restDownloads = rest.reduce((sum, row) => sum + (Number(row.downloads) || 0), 0);
+      return h(
+        'div',
+        { className: 'pf-line' },
+        h('span', { className: 'pf-muted' }, '分版本：'),
+        shown.map((row, index) =>
+          h(
+            'span',
+            { key: 'version:' + row.version },
+            (index ? ' · ' : '') + row.version + ' ' + formatNumber(row.downloads),
+            deltaNode(row.delta),
+          ),
+        ),
+        rest.length ? h('span', { className: 'pf-muted' }, ' · 其余 ' + rest.length + ' 个共 ' + formatNumber(restDownloads)) : null,
+      );
     }
 
     /**
@@ -170,6 +223,14 @@ window.__ModuleLoader__.load({
     function ProjectCard(props) {
       const project = props.project || {};
       const metrics = project.metrics || {};
+      const latest = metrics.latest || {};
+      const previous = metrics.previous || null;
+      const delta = metrics.delta || {};
+      const gitee = latest.gitee || {};
+      const versions = Array.isArray(latest.downloadsByVersion) ? latest.downloadsByVersion : [];
+      const errors = Array.isArray(latest.errors) ? latest.errors : [];
+      const comparatorRow = latest.comparators && latest.comparators['dsh-better-sidebar'];
+      const comparatorWeek = comparatorRow && Number.isFinite(comparatorRow.lastWeek) ? comparatorRow.lastWeek : null;
       const openGates = Array.isArray(project.openGates) ? project.openGates : [];
       const releases = (project.docs && project.docs.releases) || [];
       const chips = [];
@@ -187,6 +248,9 @@ window.__ModuleLoader__.load({
         { className: 'pf-card', key: project.slug },
         h('div', { className: 'pf-card-head' }, h('span', { className: 'pf-name' }, project.name || project.slug), chips),
         project.flowOk === false ? h('div', { className: 'pf-warn' }, project.flowError || 'flow.json 读不到') : null,
+        project.stage === 'idle'
+          ? h('div', { className: 'pf-muted' }, '当前没有进行中的版本（flow.json 里 stage=idle、current=null）；下面的「闸门」是下一个版本启动前还缺的检查项。')
+          : null,
         openGates.length
           ? h(
               'div',
@@ -195,7 +259,7 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { className: 'pf-gate', key: gate.stage },
-                  h('div', { className: 'pf-gate-title' }, (gate.label || gate.stage) + ' · 未通过（缺 ' + gate.missing.length + ' 项）'),
+                  h('div', { className: 'pf-gate-title' }, '闸门「' + (gate.label || gate.stage) + '」未通过（缺 ' + gate.missing.length + ' 项）'),
                   gate.missing.slice(0, 3).map((item, index) => h('div', { className: 'pf-gate-item', key: index }, '· ' + item)),
                   gate.missing.length > 3 ? h('div', { className: 'pf-gate-item' }, '… 还有 ' + (gate.missing.length - 3) + ' 项') : null,
                 ),
@@ -217,14 +281,56 @@ window.__ModuleLoader__.load({
               { className: 'pf-metrics' },
               h(
                 'div',
-                { className: 'pf-kpis' },
-                kpi('累计取包', metrics.latest && metrics.latest.downloadsTotal),
-                kpi('最新版取包', metrics.latest && metrics.latest.downloadsLatest),
-                kpi('GitHub star', metrics.latest && metrics.latest.stars),
-                kpi('npm 周下载', metrics.latest && metrics.latest.npmLastWeek),
+                { className: 'pf-metrics-head' },
+                h('b', null, '市场指标'),
+                h('span', { className: 'pf-muted' }, '快照 ' + metrics.points + ' 条 · 最近 ' + (latest.date || '—')),
+              ),
+              h(
+                'div',
+                { className: 'pf-metric-grid' },
+                metricItem(
+                  '累计取包',
+                  latest.downloadsTotal,
+                  delta.downloadsTotal,
+                  'GitHub ' + formatNumber(latest.downloadsGithub) + ' + Gitee ' + formatNumber(latest.downloadsGitee),
+                ),
+                metricItem(
+                  '最新版取包',
+                  latest.downloadsLatest,
+                  delta.downloadsLatest,
+                  (latest.latestVersion || '—') + (previous ? ' · 较 ' + previous.date : ' · 首条快照'),
+                ),
+                metricItem(
+                  'npm 周下载',
+                  latest.npmLastWeek,
+                  delta.npmLastWeek,
+                  '昨日 ' + formatNumber(latest.npmLastDay) + ' · 30 天 ' + formatNumber(latest.npmLastMonth) + ' · latest ' + (latest.npmVersion || '—'),
+                ),
+                metricItem(
+                  'GitHub star',
+                  latest.stars,
+                  delta.stars,
+                  'forks ' + formatNumber(latest.forks) + ' · issues ' + formatNumber(latest.issues),
+                ),
+                metricItem(
+                  'Gitee 取包',
+                  latest.downloadsGitee,
+                  delta.downloadsGitee,
+                  'stars ' + formatNumber(gitee.stars) + ' · forks ' + formatNumber(gitee.forks),
+                ),
+              ),
+              h(
+                'div',
+                { className: 'pf-lines' },
+                versionDownloads(versions),
+                comparatorWeek !== null
+                  ? h('div', { className: 'pf-line pf-muted' }, '对比 dsh-better-sidebar 周下载 ' + formatNumber(comparatorWeek))
+                  : null,
+                latest.marketPin ? h('div', { className: 'pf-line pf-muted' }, '市场条目固定版本 ' + latest.marketPin) : null,
+                errors.length ? h('div', { className: 'pf-line pf-warn' }, '采集失败：' + errors.join('；')) : null,
               ),
               sparkline(metrics.series),
-              h('div', { className: 'pf-muted pf-foot' }, '快照 ' + metrics.points + ' 条 · 最近 ' + ((metrics.latest && metrics.latest.date) || '—')),
+              h('div', { className: 'pf-muted pf-foot' }, '折线为累计取包'),
             )
           : h('div', { className: 'pf-muted pf-foot' }, '指标：' + (metrics.reason || '暂无')),
       );
