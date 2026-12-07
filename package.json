@@ -39,7 +39,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --check src/plugin.mjs && node --check src/panel.mjs && node --check client/client.js && node test/panel-tests.mjs && node --import ./test/stub-loader.mjs test/plugin-tests.mjs && node test/client-tests.mjs && node test/peer-range-tests.mjs"
+    "test": "node --check src/plugin.mjs && node --check src/panel.mjs && node --check client/client.js && node test/panel-tests.mjs && node --import ./test/stub-loader.mjs test/plugin-tests.mjs && node test/client-tests.mjs && node test/git-tags-tests.mjs && node test/peer-range-tests.mjs"
   },
   "keywords": [
     "product",

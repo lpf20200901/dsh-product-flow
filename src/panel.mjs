@@ -19,6 +19,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { readGitTags } from './git-tags.mjs';
+
 export const STATE_PATH = '/dsh-product-flow/state';
 /** 流程文档在项目里的相对目录。 */
 export const FLOW_RELDIR = path.join('docs', 'product');
@@ -471,13 +473,21 @@ export function summarizeProject({ slug, root, metricsRoot }) {
   const metrics = readMetrics(metricsRoot, slug);
   const devProgress = readDevProgress(metricsRoot, slug);
   const prStatus = readPrStatus(metricsRoot, slug);
+  // tag 的兜底：dev-progress.json 是私有工具生成的，市场用户根本没有它；
+  // 项目自己的 .git 里 tag 是真的，没有就别装作"没发布"。
+  const gitTags = readGitTags(root);
+  const tags = [...new Set([...(Array.isArray(devProgress.tags) ? devProgress.tags : []), ...gitTags.tags])];
+  const tagDates = { ...gitTags.tagDates, ...(devProgress.tagDates || {}) };
+  if (!devProgress.available && gitTags.tags.length) {
+    devProgress.reason = '没有本地开发进度（已按项目自己的 .git tag 显示发布状态）';
+  }
   const versions = buildVersions({
     devProgress,
     docs,
     history: Array.isArray(raw.history) ? raw.history : [],
     prStatus,
-    tags: devProgress.tags,
-    tagDates: devProgress.tagDates,
+    tags,
+    tagDates,
   });
 
   return {
@@ -495,6 +505,7 @@ export function summarizeProject({ slug, root, metricsRoot }) {
     docs,
     metrics,
     devProgress,
+    gitTags,
     prStatus,
     versions,
   };

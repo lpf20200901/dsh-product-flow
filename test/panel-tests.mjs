@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import {
   buildProductState,
   buildVersions,
@@ -98,6 +99,43 @@ fs.writeFileSync(
   [JSON.stringify(snapshot1), 'not-a-json-line', JSON.stringify(snapshot2), ''].join('\n'),
 );
 
+/* git 兜底夹具：项目自己的 `.git` 里有 v0.1.0，但 metrics 下**没有** dev-progress.json。
+ * 市场用户装了这个插件、没有本机的 dev-progress.mjs，正是这个形态。 */
+const taggedSandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-product-flow-tagged-'));
+const taggedRoot = path.join(taggedSandbox, 'tagged-only');
+const taggedMetrics = path.join(taggedSandbox, 'tagged-metrics');
+fs.mkdirSync(path.join(taggedRoot, 'docs', 'product', 'releases', 'v0.1.0'), { recursive: true });
+fs.mkdirSync(path.join(taggedMetrics, 'tagged-only'), { recursive: true });
+fs.writeFileSync(
+  path.join(taggedRoot, 'docs', 'product', 'flow.json'),
+  JSON.stringify({
+    schema: 'product-flow/v0',
+    project: 'tagged-only',
+    current: 'v0.1.0',
+    stage: 'release',
+    gates: {},
+    updatedAt: '2026-12-06',
+  }),
+);
+fs.writeFileSync(path.join(taggedRoot, 'docs', 'product', 'releases', 'v0.1.0', '01-变更说明.md'), '# 变更\n');
+const tagSha = 'cc'.repeat(20);
+const tagBody = [
+  `object ${'aa'.repeat(20)}`,
+  'type commit',
+  'tag v0.1.0',
+  'tagger Li <li@example.com> 1764979200 +0800',
+  '',
+  'release v0.1.0',
+  '',
+].join('\n');
+fs.mkdirSync(path.join(taggedRoot, '.git', 'objects', tagSha.slice(0, 2)), { recursive: true });
+fs.writeFileSync(
+  path.join(taggedRoot, '.git', 'objects', tagSha.slice(0, 2), tagSha.slice(2)),
+  zlib.deflateSync(Buffer.from(`tag ${Buffer.byteLength(tagBody)}\0${tagBody}`, 'utf8')),
+);
+fs.mkdirSync(path.join(taggedRoot, '.git', 'refs', 'tags'), { recursive: true });
+fs.writeFileSync(path.join(taggedRoot, '.git', 'refs', 'tags', 'v0.1.0'), tagSha + '\n');
+
 /* ------------------------------------------------------------ 断言 */
 
 eq('阶段 id → 人话', stageLabel('build'), '开发中');
@@ -145,6 +183,14 @@ eq('版本目录 + 只数 .md', summary.docs.releases, [{ version: 'v1.3.4', fil
 const brokenSummary = summarizeProject({ slug: 'broken-project', root: broken, metricsRoot });
 eq('坏项目仍然出现在列表里', brokenSummary.flowOk, false);
 eq('坏项目的阶段退回 unknown', brokenSummary.stage, 'unknown');
+
+/* 没有 dev-progress.json，但项目自己的 .git 里有 tag → 面板说"已发布"，而不是"计划中" */
+const tagged = summarizeProject({ slug: 'tagged-only', root: taggedRoot, metricsRoot: taggedMetrics });
+eq('git 兜底：版本行只有一条且为 released', tagged.versions.map((v) => [v.version, v.state]), [['0.1.0', 'released']]);
+eq('git 兜底：发布日取 annotated tag 的 tagger 日期', tagged.versions[0].publishedAt, '2025-12-06');
+eq('git 兜底：gitTags 暴露出来（可用）', tagged.gitTags.available, true);
+eq('git 兜底：tag 列表', tagged.gitTags.tags, ['v0.1.0']);
+ok('git 兜底：devProgress 的提示改成按 .git 显示', /\.git tag/.test(tagged.devProgress.reason));
 
 const state = buildProductState({ root: sandbox });
 eq('聚合：项目数', state.projectCount, 2);
@@ -232,5 +278,6 @@ const planned = buildVersions({ docs: { releases: [{ version: 'v9.9.9', files: [
 eq('只有文档、没有 tag、也不是当前开发版 → planned', planned[0].state, 'planned');
 
 fs.rmSync(sandbox, { recursive: true, force: true });
+fs.rmSync(taggedSandbox, { recursive: true, force: true });
 console.log(`panel-tests: ${passed} 断言通过${failed ? `，${failed} 失败` : ''}`);
 if (failed) process.exit(1);

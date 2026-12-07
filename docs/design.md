@@ -66,6 +66,10 @@
   面板的 cwd 来自 better-sidebar 的 `SessionScope`；插件配置可以让它固定在某个目录（多工作区时有用）。
 - `webServer` 是**可选**依赖：用 `ctx.inject(['webServer'], …)`，不要在 `apply` 里 `ctx.get('webServer')` 一判生死 ——
   服务比我们晚就绪是常态（dsh-memory-delta v1.3.2 的 P0 就是这么来的）。
+- **版本是否发布**：先看 `metrics/<slug>/dev-progress.json` 的 `tags`，再并入项目自己的 `.git`（`refs/tags` + `packed-refs`，
+  annotated tag 解 `tagger` 取日期、lightweight 退到 `committer`）。原因：`dev-progress.json` 出自本机私有工具，
+  市场用户没有它，只看它就会把"已打 tag 的版本"显示成"计划中"。`src/git-tags.mjs` 只读、不调 `git`、绝不抛；
+  packed 对象读不到时只缺发布日这一格。
 
 ## 六、客户端实现（`client/client.js`）
 
