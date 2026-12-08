@@ -1,7 +1,7 @@
 {
   "schema": "product-flow/v0",
   "project": "dsh-product-flow",
-  "current": "v0.1.1",
+  "current": "v0.1.2",
   "stage": "release",
   "stages": [
     "propose",
@@ -33,13 +33,18 @@
     {
       "version": "v0.1.0",
       "stage": "released",
-      "note": "GitHub/Gitee Release + npm 0.1.0 已发布；市场 PR #20774、推荐目录 PR #1318 待合并"
+      "note": "GitHub/Gitee Release + npm 0.1.0 已发布；市场 PR #20774、推荐目录 PR #1318 已合并"
     },
     {
       "version": "v0.1.1",
+      "stage": "released",
+      "note": "版本表并入项目自己的 .git tag（dev-progress.json 缺席也能认出版本已发布）；面板滚动/折叠、发布日、多项目采集；165 断言全绿，真机三轮重启验证"
+    },
+    {
+      "version": "v0.1.2",
       "stage": "release",
-      "note": "版本表并入项目自己的 .git tag（兜底 dev-progress.json 缺席）；面板滚动/折叠、发布日、多项目采集；165 断言全绿，真机三轮重启验证"
+      "note": "无 PR 数据时不摆那两列（5 列降级 + 说明行）；三仓库补截图；补 v0.1.1 复盘；170 断言全绿"
     }
   ],
-  "updatedAt": "2026-12-07"
+  "updatedAt": "2026-12-08"
 }

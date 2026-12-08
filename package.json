@@ -1,6 +1,6 @@
 {
   "name": "dsh-product-flow",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "产品进度：把「产品流程」变成 DSH 里看得见的只读看板 —— 每个项目的阶段与闸门、流程文档齐备度、市场与采用指标。只读、零依赖。",
   "repository": {
     "type": "git",
