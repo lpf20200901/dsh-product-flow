@@ -82,6 +82,7 @@ window.__ModuleLoader__.load({
       '.pf-versions{margin:6px 0;border:1px solid rgba(128,128,128,.18);border-radius:6px;overflow:hidden}',
       '.pf-versions-toggle{display:flex;align-items:center;gap:6px;width:100%;background:rgba(128,128,128,.06);border:0;color:inherit;padding:4px 8px;text-align:left;cursor:pointer;font:inherit}',
       '.pf-versions-head,.pf-version-row{display:grid;grid-template-columns:64px 1fr 44px 1.5fr 1.5fr 72px;gap:8px;align-items:center;padding:4px 8px;font-size:11px}',
+      '.pf-versions-head.pf-versions-nopr,.pf-version-row.pf-versions-nopr{grid-template-columns:64px 1fr 44px 72px}',
       '.pf-versions-head{background:rgba(128,128,128,.08);font-weight:600}',
       '.pf-version-row{border-top:1px solid rgba(128,128,128,.12)}',
       '.pf-version-name{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}',
@@ -292,6 +293,9 @@ window.__ModuleLoader__.load({
     function versionTable(rows, defaultOpen) {
       rows = Array.isArray(rows) ? rows : [];
       if (!rows.length) return null;
+      // 市场 PR / 推荐目录 PR 这两列的数据来自本机的 tools/bin/product-pr-status.mjs，
+      // 别人的机器上没有这份文件；没有数据时不摆两列空「—」，否则用户会以为是自己哪里坏了。
+      const withPrs = rows.some((row) => Array.isArray(row.prs) && row.prs.length > 0);
       const prOf = (row, label) =>
         (row.prs || []).find((p) => p && typeof p.label === 'string' && p.label.indexOf(label) >= 0) || null;
       const prCell = (p) => {
@@ -306,6 +310,7 @@ window.__ModuleLoader__.load({
         return '未发布';
       };
       const dateCell = (row) => (row.publishedAt ? String(row.publishedAt).slice(0, 10) : '—');
+      const rowClass = 'pf-version-row' + (withPrs ? '' : ' pf-versions-nopr');
       return h(
         'details',
         { className: 'pf-versions', open: defaultOpen === true },
@@ -319,26 +324,33 @@ window.__ModuleLoader__.load({
           { className: 'pf-versions-body' },
           h(
             'div',
-            { className: 'pf-versions-head' },
+            { className: 'pf-versions-head' + (withPrs ? '' : ' pf-versions-nopr') },
             h('span', null, '版本'),
             h('span', null, '本地'),
             h('span', null, '发布'),
-            h('span', null, '市场 PR'),
-            h('span', null, '推荐目录 PR'),
+            withPrs ? h('span', null, '市场 PR') : null,
+            withPrs ? h('span', null, '推荐目录 PR') : null,
             h('span', null, '发布日'),
           ),
           rows.map((row) =>
             h(
               'div',
-              { className: 'pf-version-row', key: row.version },
+              { className: rowClass, key: row.version },
               h('span', { className: 'pf-version-name' }, row.version),
               h('span', null, localCell(row)),
               h('span', null, row.release ? '✓' : '—'),
-              h('span', null, prCell(prOf(row, '市场'))),
-              h('span', null, prCell(prOf(row, '推荐'))),
+              withPrs ? h('span', null, prCell(prOf(row, '市场'))) : null,
+              withPrs ? h('span', null, prCell(prOf(row, '推荐'))) : null,
               h('span', null, dateCell(row)),
             ),
           ),
+          withPrs
+            ? null
+            : h(
+                'div',
+                { className: 'pf-line pf-muted' },
+                '这台机器上没有 PR 状态数据（需要 tools/bin/product-pr-status.mjs 采集），所以不显示 PR 两列。',
+              ),
         ),
       );
     }

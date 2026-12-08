@@ -167,6 +167,32 @@ ok('版本表显示已发布与 PR 合并状态', cardText.includes('pf-versions
 ok('版本表把只有文档的版本标成未发布', cardText.includes('1.3.5') && cardText.includes('未发布'));
 ok('版本表显示已发布版本的发布日期', cardText.includes('2026-10-15'));
 
+// PR 两列要看数据在不在：本机没有 pr-status.json（别人的机器、市场用户）时整列收起来，别摆两列空「—」
+const noPrCard = exportsObj.ProjectCard({
+  project: {
+    slug: 'someone-else',
+    name: 'someone-else',
+    stage: 'idle',
+    stageLabel: '未启动',
+    current: 'v0.2.0',
+    flowOk: false,
+    openGates: [],
+    docs: { vision: false, backlog: false, decisions: false, releases: [] },
+    versions: [
+      { version: '0.2.0', state: 'planned', tag: false, release: false, dirty: false, prs: [] },
+      { version: '0.1.0', state: 'released', tag: true, release: true, dirty: false, publishedAt: '2026-11-01', prs: [] },
+    ],
+    versionsOpen: true,
+    metrics: { available: false },
+  },
+});
+const noPrText = JSON.stringify(noPrCard);
+ok('没有 PR 数据时不显示「市场 PR」列', !noPrText.includes('市场 PR'), noPrText.slice(0, 120));
+ok('没有 PR 数据时不显示「推荐目录 PR」列', !noPrText.includes('推荐目录 PR'));
+ok('没有 PR 数据时给一句解释', noPrText.includes('product-pr-status.mjs'));
+ok('没有 PR 数据时列宽换成 4 列', noPrText.includes('pf-versions-nopr'));
+ok('有 PR 数据时两列照常出现', cardText.includes('市场 PR') && cardText.includes('推荐目录 PR'));
+
 // 面板不显示带用户名的绝对路径（截图会泄露）—— 家目录折成 ~、长路径只留最后两段
 eq('家目录折成 ~', exportsObj.shortPath('C:\\Users\\李鹏飞\\.dsh'), '~/.dsh');
 eq('长路径只留最后两段', exportsObj.shortPath('D:\\idea2023\\ai'), '…/idea2023/ai');
