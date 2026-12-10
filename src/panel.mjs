@@ -231,7 +231,7 @@ export function readMetrics(metricsRoot, slug, { limit = METRICS_LIMIT } = {}) {
   const file = path.join(metricsRoot, slug, 'history.jsonl');
   const text = readFileText(file);
   if (text === null) {
-    return { available: false, reason: '还没有采集记录（先跑 tools/bin/product-metrics.mjs）', points: 0, latest: null, series: [], file };
+    return { available: false, reason: '还没有采集记录（装 dsh-product-insight 自动采集，或自备同格式 history.jsonl）', points: 0, latest: null, series: [], file };
   }
   const snapshots = [];
   for (const line of text.split(/\r?\n/).slice(-limit)) {

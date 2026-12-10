@@ -1,7 +1,7 @@
 {
   "schema": "product-flow/v0",
   "project": "dsh-product-flow",
-  "current": "v0.1.2",
+  "current": "v0.1.3",
   "stage": "release",
   "stages": [
     "propose",
@@ -44,7 +44,12 @@
       "version": "v0.1.2",
       "stage": "release",
       "note": "无 PR 数据时不摆那两列（5 列降级 + 说明行）；三仓库补截图；补 v0.1.1 复盘；170 断言全绿"
+    },
+    {
+      "version": "v0.1.3",
+      "stage": "release",
+      "note": "缺数据引导改指 dsh-product-insight / 自备同格式 history.jsonl，不再指向已退役的 tools/bin/product-metrics.mjs；README/design/DECISIONS 同步"
     }
   ],
-  "updatedAt": "2026-12-08"
+  "updatedAt": "2026-12-10"
 }

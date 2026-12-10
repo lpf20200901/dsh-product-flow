@@ -57,14 +57,16 @@ dsh plugin --profile desktop add dsh-product-flow   # 社区版把 desktop 换�
 | `<项目>/docs/product/flow.json` | 人/技能写 | 项目阶段、当前版本、闸门缺项 |
 | `<项目>/.git`（只读） | 你打 tag 时就有 | 哪个版本真的发布了、发布日（**兜底**，见下） |
 | `<工作区>/metrics/<项目>/dev-progress.json` | 本机 `tools/bin/dev-progress.mjs` 生成 | 当前在改什么版本、有没有未提交改动（可选） |
-| `<工作区>/metrics/<项目>/history.jsonl` | `tools/bin/product-metrics.mjs` 采集 | 每天一条快照：star / 取包数 / npm 下载 |
+| `<工作区>/metrics/<项目>/history.jsonl` | `dsh-product-insight` 插件每天采集，或自备脚本 | 每天一条快照：star / 取包数 / npm 下载 |
 
 > **"某个版本发布了吗"的判断顺序**：`dev-progress.json` 里的 tag → 补上项目自己的 `.git` 里的 `refs/tags`（含 `packed-refs`）。
 > 所以市场用户即使没有本机那个工具，只要仓库里有 tag，面板也会显示"已发布"而不是"计划中"。
 > 日期优先取 annotated tag 的 tagger 时间；packed 对象读不到日期时只缺"发布日"这一格，不影响"已发布"判定。
 
 > 指标是**可选**的：没有 `history.jsonl` 时面板显示"暂无指标"，其余阶段/闸门/文档照常工作。
-> 采集器目前在工作区 `tools/bin/product-metrics.mjs`，**不在本仓库内**；开源安装后若要指标，需要自备同格式的采集脚本（后续版本会考虑把它一起发布）。
+> 采集不在本插件里：装 [dsh-product-insight](https://github.com/lpf20200901/dsh-product-insight) 由它自动采集
+> （宿主定时器每天 09:00 跑一次，装完即采、不用另配任务）；或用任何脚本往 `metrics/<项目>/history.jsonl`
+> 追加同格式快照 —— 一行一个 JSON，字段照现有 `history.jsonl` 的任意一行抄。
 
 ## 目录契约（`docs/product/`）
 

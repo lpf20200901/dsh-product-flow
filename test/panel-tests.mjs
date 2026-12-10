@@ -172,6 +172,8 @@ eq('同版本分项环比', metrics.latest.downloadsByVersion.find((v) => v.vers
 const missingMetrics = readMetrics(metricsRoot, 'nope');
 eq('没有采集记录 → available=false', missingMetrics.available, false);
 ok('没有采集记录时给的是人话原因', /采集记录/.test(missingMetrics.reason));
+ok('缺数据时指向可执行的两条路（装 insight / 自备快照）', /insight/.test(missingMetrics.reason) && /history\.jsonl/.test(missingMetrics.reason));
+ok('缺数据时不再指向已退役的工作区脚本', !/product-metrics/.test(missingMetrics.reason));
 
 const summary = summarizeProject({ slug: 'dsh-memory-delta', root: memory, metricsRoot });
 eq('摘要里的阶段（原样 + 人话）', [summary.stage, summary.stageLabel], ['idle', '未启动']);

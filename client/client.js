@@ -488,7 +488,7 @@ window.__ModuleLoader__.load({
         { className: 'pf-empty' },
         h('div', null, '在 ' + shortPath(props.projectsRoot) + ' 下没找到受管理的项目。'),
         h('div', { className: 'pf-muted' }, '一个项目只要有一个 docs/product/flow.json 就会被这里发现（两层目录内）。'),
-        h('div', { className: 'pf-muted' }, '指标曲线来自 ' + (shortPath(props.metricsRoot) || 'metrics') + '/<项目名>/history.jsonl，由 tools/bin/product-metrics.mjs 采集。'),
+        h('div', { className: 'pf-muted' }, '指标曲线来自 ' + (shortPath(props.metricsRoot) || 'metrics') + '/<项目名>/history.jsonl：装 dsh-product-insight 自动采集，或自备同格式快照。'),
       );
     }
 

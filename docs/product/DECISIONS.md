@@ -22,3 +22,10 @@
 - 决定：v0.1.0 只发布插件本体与 `docs/product` 契约；指标采集器留在工作区 `tools/bin/product-metrics.mjs`。
 - 为什么：采集器目前绑定本机项目登记表（`PROJECTS`），还没泛化成可配置工具；先不把半成品塞进插件包。
 - 风险：新用户装完看不到指标；README 已写明“指标可选”，并列入 P1 需求池。
+
+## 2026-12-10 · 无数据时指向「装 insight / 自备快照」，不再指向已退役脚本
+
+- 决定：面板缺数据时的原因文案改成「装 `dsh-product-insight` 自动采集，或自备同格式 `history.jsonl`」；README 与 `docs/design.md` 同步。
+- 为什么：`tools/bin/product-metrics.mjs` 自 2026-12-07 退役（默认 `exit 0` 只打印提示），且它**从未随包发布**（`files` 里没有 `tools/`）—— 旧文案把开源用户指向一条跑不了、甚至不存在的命令。
+- 不做：本版仍不把采集器随包发布（backlog P1 待办）。若将来要做到「装 flow 就自动采」，走**共享采集包**，不要把 `dsh-product-insight` 的采集代码复制进来 —— 两个写者会同时往同一份 `history.jsonl` 追加，正是 12-07 格式打架的老问题。
+- 风险：只装 flow 仍无数据；这是定位选择（flow 只读，采集归 insight 的宿主定时器）。

@@ -5,6 +5,7 @@
 - [P0] 补 `@deepseek-ai/dsh` peer 与 `engines.dsh`，锁住 0.2.0 ~ 0.2.x（来源：2026-12-03 兼容性审查）
 - [x] [P0] 建 GitHub / Gitee 仓库，发 v0.1.0（2026-12-03 完成；tag `v0.1.0`、npm 0.1.0）
 - [P1] 把指标采集器随仓库发布，或提供最小示例；否则新用户只看到“暂无指标”（来源：2026-12-03 产品梳理）
+  - 2026-12-10：已先修掉“指向已退役脚本”的引导文案（改指 `dsh-product-insight` / 自备快照）；随包发布仍未做，见 DECISIONS 同日条目
 - [P1] 在社区版 0.1.7-rc.2 真机跑一次，决定是否把 0.1.7 写进兼容声明（来源：同上）
 - [P2] v0.2 写操作：`product_stage` / `product_gate` / `product_scaffold`，必须人在面板确认（来源：docs/design.md）
 - [ ] [P2] 市场条目与 better-sidebar 推荐目录（PR #20774 / #1318 待合并）
