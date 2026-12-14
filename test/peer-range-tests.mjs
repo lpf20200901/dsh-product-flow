@@ -40,7 +40,7 @@ check('声明了 @deepseek-ai/dsh 的 peer', typeof peerRange === 'string' && pe
 check('engines.dsh 存在（给人/npm 看）', typeof enginesRange === 'string' && enginesRange.length > 0);
 check('engines.dsh 与 peer 范围一致', peerRange === enginesRange, `peer=${peerRange} engines=${enginesRange}`);
 check('承诺线从 0.2.0-rc.1 起', String(peerRange).includes('>=0.2.0-rc.1'));
-check('承诺线到 0.3.0-0 为止', String(peerRange).includes('<0.3.0-0'));
+check('开放上界：不写上界（内核抬 minor 时不必跟着改）', !String(peerRange).includes('<'), String(peerRange));
 check('没有把未验证的 0.1.7 写进承诺', !String(peerRange).includes('0.1.'), String(peerRange));
 check('@deepseek-ai/dsh 标为 optional peer（不进安装依赖）', pkg.peerDependenciesMeta?.['@deepseek-ai/dsh']?.optional === true);
 
@@ -73,8 +73,8 @@ if (!semver) {
     console.log('\nSKIP 语义检查：没找到 semver（设 DSH_REQUIRE_SEMVER=1 可让 SKIP 变红）');
   }
 } else {
-  const okHosts = ['0.2.0-rc.1', '0.2.1-rc.2', '0.2.2-rc.5', '0.2.3-alpha.2'];
-  const badHosts = ['0.1.7-rc.2', '0.3.0-rc.1'];
+  const okHosts = ['0.2.0-rc.1', '0.2.1-rc.2', '0.2.2-rc.5', '0.2.3-alpha.2', '0.3.0-rc.1', '0.4.0'];
+  const badHosts = ['0.1.7-rc.2', '0.2.0-rc.0'];
   for (const host of okHosts) {
     check(`覆盖 ${host}`, semver.satisfies(host, peerRange, { includePrerelease: true }), `${peerRange} !~ ${host}`);
   }
