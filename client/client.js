@@ -26,6 +26,7 @@ window.__ModuleLoader__.load({
     require('react-dom'); // 渲染权在宿主，这里只是把共享模块表对齐
 
     const STATE_URL = '/dsh-product-flow/state';
+    const DOC_URL = '/dsh-product-flow/doc';
     const PLUGIN_ID = 'dsh-product-flow';
     const STYLE_ID = 'dsh-product-flow/product-tab.css';
 
@@ -94,6 +95,17 @@ window.__ModuleLoader__.load({
       '.pf-step-doing{color:#61afef;border-color:rgba(97,175,239,.55)}',
       '.pf-step-todo{color:var(--dsh-text-muted,#9aa0a6)}',
       '.pf-step-blocked{color:#e06c75;border-color:rgba(224,108,117,.55)}',
+      '.pf-chip-btn{cursor:pointer;font:inherit;background:transparent;color:inherit}',
+      '.pf-chip-btn:hover{border-color:rgba(97,175,239,.55);color:#61afef}',
+      '.pf-btn-on{border-color:rgba(97,175,239,.55);color:#61afef}',
+      '.pf-dot-btn{background:none;border:0;padding:0;cursor:pointer;font:inherit;color:inherit}',
+      '.pf-dot-btn:hover .pf-mark-on{box-shadow:0 0 0 2px rgba(152,195,121,.35)}',
+      '.pf-doc-mask{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:60;padding:24px;box-sizing:border-box}',
+      '.pf-doc-modal{background:var(--dsh-bg-base,#10131c);color:var(--dsh-text,#e6e6e6);border:1px solid rgba(128,128,128,.35);border-radius:10px;width:min(900px,100%);max-height:86vh;display:flex;flex-direction:column;padding:14px 16px;box-sizing:border-box}',
+      '.pf-doc-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}',
+      '.pf-doc-title{font-size:13px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.pf-doc-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}',
+      '.pf-doc-body{margin:0;flex:1;min-height:0;overflow:auto;white-space:pre-wrap;word-break:break-word;font:12px/1.65 ui-monospace,Consolas,monospace;background:rgba(128,128,128,.08);border-radius:6px;padding:10px 12px}',
     ].join('\n');
 
     let styleInjected = false;
@@ -154,15 +166,39 @@ window.__ModuleLoader__.load({
       });
     }
 
+    function requestDoc(workspace, slug, file) {
+      const body = workspace ? { workspace, slug, file } : { slug, file };
+      return fetch(DOC_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }).then(async (res) => {
+        let data = null;
+        try {
+          data = await res.json();
+        } catch {
+          data = null;
+        }
+        if (!res.ok) throw new Error((data && data.error) || 'HTTP ' + res.status);
+        if (!data || data.ok === false) throw new Error((data && data.error) || '读取文档失败');
+        return data;
+      });
+    }
+
     /* ------------------------------------------------------------ 渲染片段 */
 
-    function docDot(label, on) {
-      return h(
-        'span',
-        { className: 'pf-dot', key: 'doc:' + label },
-        h('i', { className: 'pf-mark ' + (on ? 'pf-mark-on' : 'pf-mark-off') }),
-        h('span', { className: on ? '' : 'pf-muted' }, label),
-      );
+    function docDot(label, on, onClick) {
+      const mark = h('i', { className: 'pf-mark ' + (on ? 'pf-mark-on' : 'pf-mark-off') });
+      const text = h('span', { className: on ? '' : 'pf-muted' }, label);
+      if (on && typeof onClick === 'function') {
+        return h(
+          'button',
+          { type: 'button', className: 'pf-dot pf-dot-btn', key: 'doc:' + label, title: '查看 ' + label + ' 文档', onClick },
+          mark,
+          text,
+        );
+      }
+      return h('span', { className: 'pf-dot', key: 'doc:' + label }, mark, text);
     }
 
     function formatNumber(value) {
@@ -416,11 +452,36 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'pf-docs' },
-          docDot('立项', !!(project.docs && project.docs.vision)),
-          docDot('需求池', !!(project.docs && project.docs.backlog)),
-          docDot('决策', !!(project.docs && project.docs.decisions)),
+          docDot('立项', !!(project.docs && project.docs.vision), props.onOpenDoc ? () => props.onOpenDoc(project, '立项', ['vision.md']) : null),
+          docDot('需求池', !!(project.docs && project.docs.backlog), props.onOpenDoc ? () => props.onOpenDoc(project, '需求池', ['backlog.md']) : null),
+          docDot('决策', !!(project.docs && project.docs.decisions), props.onOpenDoc ? () => props.onOpenDoc(project, '决策', ['DECISIONS.md']) : null),
           versionTable(project.versions, project.versionsOpen === true),
         ),
+        project.docs && Array.isArray(project.docs.releases) && project.docs.releases.length
+          ? h(
+              'div',
+              { className: 'pf-docs', key: 'release-docs' },
+              h('span', { className: 'pf-muted' }, '版本文档'),
+              project.docs.releases
+                .filter((release) => Array.isArray(release.files) && release.files.length)
+                .slice(0, 6)
+                .map((release) => h(
+                  'button',
+                  {
+                    key: release.version,
+                    type: 'button',
+                    className: 'pf-chip pf-chip-btn',
+                    title: '查看 ' + release.version + ' 的文档',
+                    onClick: () => props.onOpenDoc && props.onOpenDoc(
+                      project,
+                      release.version + ' 文档',
+                      release.files.map((file) => 'releases/' + release.version + '/' + file),
+                    ),
+                  },
+                  release.version,
+                )),
+            )
+          : null,
         metrics.available
           ? h(
               'div',
@@ -502,6 +563,35 @@ window.__ModuleLoader__.load({
       const [error, setError] = useState(null);
       const [busy, setBusy] = useState(false);
       const [workspace, setWorkspace] = useState(cwd);
+      const [docView, setDocView] = useState(null);
+
+      const loadDoc = useCallback((slug, file) => {
+        setDocView((prev) => (prev ? { ...prev, file, loading: true, error: null, text: null } : prev));
+        requestDoc(workspace, slug, file)
+          .then((data) => {
+            setDocView((prev) => (prev && prev.slug === slug && prev.file === file
+              ? { ...prev, text: data.content, loading: false } : prev));
+          })
+          .catch((err) => {
+            setDocView((prev) => (prev && prev.slug === slug && prev.file === file
+              ? { ...prev, error: err && err.message ? err.message : String(err), loading: false, text: null } : prev));
+          });
+      }, [workspace]);
+
+      const openDocs = useCallback((project, suffix, files) => {
+        const list = Array.isArray(files) ? files.filter(Boolean) : [];
+        if (!list.length) return;
+        setDocView({
+          slug: project.slug,
+          title: project.slug + ' · ' + suffix,
+          files: list,
+          file: list[0],
+          text: null,
+          error: null,
+          loading: true,
+        });
+        loadDoc(project.slug, list[0]);
+      }, [loadDoc]);
 
       const load = useCallback((ws) => {
         setBusy(true);
@@ -543,7 +633,42 @@ window.__ModuleLoader__.load({
         error ? h('div', { className: 'pf-err' }, error) : null,
         state && projects.length === 0
           ? h(EmptyState, { projectsRoot: state.projectsRoot, metricsRoot: state.metricsRoot })
-          : projects.map((project, index) => h(ProjectCard, { project, key: project.slug, defaultOpen: index === 0 })),
+          : projects.map((project, index) => h(ProjectCard, { project, key: project.slug, defaultOpen: index === 0, onOpenDoc: openDocs })),
+        docView ? h(DocModal, {
+          view: docView,
+          onClose: () => setDocView(null),
+          onPick: (file) => loadDoc(docView.slug, file),
+        }) : null,
+      );
+    }
+
+    function DocModal(props) {
+      const view = props.view;
+      if (!view) return null;
+      return h(
+        'div',
+        {
+          className: 'pf-doc-mask',
+          role: 'presentation',
+          onClick: (event) => { if (event.target === event.currentTarget) props.onClose(); },
+        },
+        h('div', { className: 'pf-doc-modal', role: 'dialog', 'aria-label': '文档预览' }, [
+          h('div', { key: 'h', className: 'pf-doc-head' }, [
+            h('div', { key: 't', className: 'pf-doc-title' }, view.title),
+            h('button', { key: 'x', type: 'button', className: 'pf-btn', onClick: props.onClose }, '关闭'),
+          ]),
+          view.files.length > 1
+            ? h('div', { key: 'tabs', className: 'pf-doc-tabs' }, view.files.map((file) => h('button', {
+                key: file,
+                type: 'button',
+                className: 'pf-btn' + (file === view.file ? ' pf-btn-on' : ''),
+                onClick: () => props.onPick(file),
+              }, file.split('/').pop())))
+            : null,
+          view.loading ? h('div', { key: 'l', className: 'pf-muted' }, '读取中…') : null,
+          view.error ? h('div', { key: 'e', className: 'pf-err' }, view.error) : null,
+          view.text != null ? h('pre', { key: 'c', className: 'pf-doc-body' }, view.text) : null,
+        ]),
       );
     }
 

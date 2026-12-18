@@ -258,5 +258,14 @@ exportsObj.apply(injectCtx);
 eq('inject 声明的依赖', injectedDeps, ['betterSidebar']);
 eq('inject 回调里注册了页签', injectedSidebar.tabs.length, 1);
 
+/* ---------------------------------------------------------------- 文档弹层（静态） */
+
+ok('客户端要打只读文档路由', source.includes("const DOC_URL = '/dsh-product-flow/doc';"));
+ok('要有文档请求函数', source.includes('function requestDoc(workspace, slug, file)'));
+ok('立项/需求池/决策 要可点击', source.includes("props.onOpenDoc(project, '立项', ['vision.md'])"));
+ok('版本文档要可点击', source.includes("'版本文档'") && source.includes('pf-chip-btn'));
+ok('文档弹层应有自己的样式类', source.includes('pf-doc-modal'));
+ok('弹层要有「关闭」按钮', source.includes("'关闭'"));
+
 console.log(`client-tests: ${passed} 断言通过${failed ? `，${failed} 失败` : ''}`);
 if (failed) process.exit(1);

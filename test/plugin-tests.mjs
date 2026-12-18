@@ -124,7 +124,8 @@ ok('导出 Config（宿主按它校验配置）', Config !== undefined && Config
 const webServer = makeWebServer();
 const ctx = makeCtx({ webServer });
 apply(ctx, { projectsRoot: rootA });
-eq('注册了一条路由', webServer.routes.length, 1);
+eq('注册了两条路由（状态 + 文档）', webServer.routes.length, 2);
+eq('第二条是只读文档路由', webServer.routes[1].path, '/dsh-product-flow/doc');
 eq('路由路径', webServer.routes[0].path, '/dsh-product-flow/state');
 eq('路由是 exact 匹配', webServer.routes[0].kind, 'exact');
 ok('注册包在 effect 里（能随插件卸载）', ctx.effects.length >= 1);

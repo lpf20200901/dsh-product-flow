@@ -20,8 +20,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { readGitTags } from './git-tags.mjs';
+import { readProductDoc } from './doc-file.mjs';
 
 export const STATE_PATH = '/dsh-product-flow/state';
+/** 只读文档：POST `{workspace?, slug, file}`（file 是 docs/product 下的相对路径）。 */
+export const DOC_PATH = '/dsh-product-flow/doc';
 /** 流程文档在项目里的相对目录。 */
 export const FLOW_RELDIR = path.join('docs', 'product');
 /** 指标快照相对 projectsRoot 的位置（与 tools/bin/product-metrics.mjs 的默认产出一致）。 */
@@ -604,6 +607,43 @@ export function registerStateRoute(webServer, stateOf, effect) {
   if (!webServer || typeof webServer.register !== 'function') return null;
   const route = createStateRoute(stateOf);
   if (typeof effect === 'function') effect(() => webServer.register(route), 'dsh-product-flow: /dsh-product-flow/state route');
+  else webServer.register(route);
+  return route;
+}
+
+/** 按 slug 找项目再读它的 docs/product 文档（root 的找法与 stateOf 相同）。 */
+export function readProjectDoc(root, slug, file) {
+  if (typeof root !== 'string' || !root.trim()) return { ok: false, error: '缺少项目目录' };
+  const wanted = typeof slug === 'string' ? slug.trim() : '';
+  if (!wanted) return { ok: false, error: '缺少项目 slug' };
+  const project = discoverProjects(root).find((item) => item.slug === wanted);
+  if (!project) return { ok: false, error: '找不到项目：' + wanted };
+  const result = readProductDoc(project.root, file);
+  return { ...result, slug: project.slug };
+}
+
+export function createDocRoute(docOf) {
+  return {
+    kind: 'exact',
+    path: DOC_PATH,
+    async handler(req, res) {
+      try {
+        if (!isLoopbackRequest(req)) return writeJson(res, 403, { ok: false, error: '只允许本机访问' });
+        if (req.method !== 'POST') return writeJson(res, 405, { ok: false, error: '只支持 POST' });
+        const body = await readJsonBody(req, res);
+        if (body === null) return;
+        writeJson(res, 200, docOf(body));
+      } catch (error) {
+        writeJson(res, 500, { ok: false, error: `内部错误：${error?.message ?? String(error)}` });
+      }
+    },
+  };
+}
+
+export function registerDocRoute(webServer, docOf, effect) {
+  if (!webServer || typeof webServer.register !== 'function') return null;
+  const route = createDocRoute(docOf);
+  if (typeof effect === 'function') effect(() => webServer.register(route), 'dsh-product-flow: /dsh-product-flow/doc route');
   else webServer.register(route);
   return route;
 }

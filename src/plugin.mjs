@@ -10,7 +10,7 @@
 
 import path from 'node:path';
 import z from '@deepseek-ai/schemastery';
-import { buildProductState, registerStateRoute } from './panel.mjs';
+import { buildProductState, registerStateRoute, registerDocRoute, readProjectDoc } from './panel.mjs';
 
 export const name = 'product-flow';
 
@@ -57,6 +57,16 @@ export function apply(ctx, config = {}) {
     }
   };
 
+  /** 文档路由与 stateOf 用同一套 root 解析（配置 → 面板 workspace → cwd）。 */
+  const docOf = (input = {}) => {
+    const root = configuredRoot || (typeof input.workspace === 'string' && input.workspace.trim() ? input.workspace.trim() : process.cwd());
+    try {
+      return readProjectDoc(root, input.slug, input.file);
+    } catch (error) {
+      return { ok: false, error: `读取文档失败：${error?.message ?? String(error)}` };
+    }
+  };
+
   /* ------------------------------------------- 侧边栏「产品」页签的数据路由 */
   // webServer 是**可选**依赖（headless / CLI 组合里没有它），所以不能写进顶层 `inject`
   // —— Cordis 的 inject 是硬依赖，声明了插件会一直 PENDING 等它出现。
@@ -77,6 +87,7 @@ export function apply(ctx, config = {}) {
       try {
         injectFn(['webServer'], (forkCtx) => {
           registerStateRoute(forkCtx.webServer, stateOf, forkCtx?.effect?.bind(forkCtx) ?? bindEffect());
+          registerDocRoute(forkCtx.webServer, docOf, forkCtx?.effect?.bind(forkCtx) ?? bindEffect());
         });
         declared = true;
       } catch (error) {
@@ -91,7 +102,10 @@ export function apply(ctx, config = {}) {
       } catch (error) {
         ctx.logger?.debug?.('product-flow: 取 webServer 时抛错 %o', error);
       }
-      if (webServer) registerStateRoute(webServer, stateOf, bindEffect());
+      if (webServer) {
+        registerStateRoute(webServer, stateOf, bindEffect());
+        registerDocRoute(webServer, docOf, bindEffect());
+      }
       else ctx.logger?.debug?.('product-flow: 现在拿不到 webServer，跳过面板路由');
     }
   }
