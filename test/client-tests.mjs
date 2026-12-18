@@ -193,6 +193,37 @@ ok('没有 PR 数据时给一句解释', noPrText.includes('product-pr-status.mj
 ok('没有 PR 数据时列宽换成 4 列', noPrText.includes('pf-versions-nopr'));
 ok('有 PR 数据时两列照常出现', cardText.includes('市场 PR') && cardText.includes('推荐目录 PR'));
 
+// 版本文档：目录名照 readDocs 的原样（v1.3.4），不能拿版本表里去掉 v 的 row.version 去拼路径
+{
+  const opened = [];
+  const docCard = exportsObj.ProjectCard({
+    project: {
+      slug: 'p', name: 'p', stage: 'idle', stageLabel: '未启动', current: null, flowOk: true, openGates: [],
+      docs: { vision: false, backlog: false, decisions: false, releases: [{ version: 'v1.3.4', files: ['05-复盘.md'] }] },
+      versions: [{ version: '1.3.4', state: 'released', tag: true, release: true, dirty: false, publishedAt: '2026-10-15', prs: [] }],
+      versionsOpen: true,
+      metrics: { available: false },
+    },
+    onOpenDoc: (project, title, files) => opened.push({ slug: project.slug, title, files }),
+  });
+  const findDocButton = (node) => {
+    if (!node) return null;
+    if (Array.isArray(node)) {
+      for (const item of node) { const hit = findDocButton(item); if (hit) return hit; }
+      return null;
+    }
+    if (typeof node !== 'object') return null;
+    if (node.props && typeof node.props.className === 'string' && node.props.className.includes('pf-chip-btn') &&
+      JSON.stringify(node.children).includes('文档')) return node;
+    return findDocButton(node.children);
+  };
+  const btn = findDocButton(docCard);
+  ok('版本表文档按钮存在', !!btn);
+  if (btn && btn.props && typeof btn.props.onClick === 'function') btn.props.onClick();
+  ok('文档路径用 release 目录名 v1.3.4（不是 row.version 1.3.4）',
+    opened.length === 1 && opened[0].files[0] === 'releases/v1.3.4/05-复盘.md');
+}
+
 // 面板不显示带用户名的绝对路径（截图会泄露）—— 家目录折成 ~、长路径只留最后两段
 eq('家目录折成 ~', exportsObj.shortPath('C:\\Users\\李鹏飞\\.dsh'), '~/.dsh');
 eq('长路径只留最后两段', exportsObj.shortPath('D:\\idea2023\\ai'), '…/idea2023/ai');

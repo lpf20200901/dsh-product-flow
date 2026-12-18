@@ -364,10 +364,12 @@ window.__ModuleLoader__.load({
         return '未发布';
       };
       const dateCell = (row) => (row.publishedAt ? String(row.publishedAt).slice(0, 10) : '—');
-      const filesOf = (row) => {
+      // 文档目录名照 readDocs 的原样（通常是 `v1.3.4`），**不能**拿版本表里去掉 v 的 row.version 去拼：
+      // 那样得到 releases/1.3.4/… → 服务端只认 releases/v1.3.4/… → 「文档不存在」。
+      const releaseOf = (row) => {
         const releases = docs && Array.isArray(docs.releases) ? docs.releases : [];
         const hit = releases.find((release) => release.version === row.version || release.version === 'v' + row.version);
-        return hit && Array.isArray(hit.files) && hit.files.length ? hit.files : null;
+        return hit && Array.isArray(hit.files) && hit.files.length ? hit : null;
       };
       const rowClass = 'pf-version-row' + (withPrs ? '' : ' pf-versions-nopr');
       return h(
@@ -393,7 +395,8 @@ window.__ModuleLoader__.load({
             h('span', null, '文档'),
           ),
           rows.map((row) => {
-            const docFiles = filesOf(row);
+            const docRelease = releaseOf(row);
+            const docFiles = docRelease ? docRelease.files : null;
             return h(
               'div',
               { className: rowClass, key: row.version },
@@ -408,7 +411,7 @@ window.__ModuleLoader__.load({
                     type: 'button',
                     className: 'pf-chip pf-chip-btn',
                     title: '查看 ' + row.version + ' 的文档',
-                    onClick: () => typeof onOpenDocs === 'function' && onOpenDocs({ version: row.version, files: docFiles }),
+                    onClick: () => typeof onOpenDocs === 'function' && onOpenDocs({ version: docRelease.version, files: docFiles }),
                   }, '文档 ' + docFiles.length)
                 : '—'),
             );
