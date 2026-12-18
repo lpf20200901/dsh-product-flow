@@ -92,6 +92,7 @@ docs/product/
 - **阶段 chip**：`idle / propose / design / build / verify / release / retro / released`
 - **闸门**：`gates.<阶段>.passed = false` 时列出 `missing`（最多 3 条，多的折叠）
 - **文档圆点**：vision / backlog / DECISIONS 在不在；`releases/` 下每个版本目录里有几份文档
+- **文档预览**：版本表「文档」列的 `文档 N` 按钮打开只读弹层，默认 Markdown 阅读模式（标题/列表/代码块/表格/链接），可切「源码」看原始文本
 - **指标区**：累计取包（GitHub + Gitee）、最新版与分版本取包、npm 日/周/月下载、GitHub/Gitee star·fork·issue、与上一条快照的环比
 - **数据状态**：快照条数、最近日期、采集失败项（例如 `market.pin`）都直接标出
 - **迷你趋势**：近 90 条快照的取包数折线（内联 SVG，无依赖）

@@ -267,5 +267,24 @@ ok('立项/需求池/决策 要可点击', source.includes("props.onOpenDoc(proj
 ok('文档弹层应有自己的样式类', source.includes('pf-doc-modal'));
 ok('弹层要有「关闭」按钮', source.includes("'关闭'"));
 
+/* ---------------------------------------------------------------- Markdown 阅读模式 */
+
+ok('文档弹层要有 Markdown 阅读/源码切换', source.includes('function mdToHtml(') && source.includes("'阅读'") && source.includes("'源码'"));
+ok('阅读模式用 dangerouslySetInnerHTML 渲染', source.includes('dangerouslySetInnerHTML') && source.includes('pf-doc-md'));
+
+{
+  // 把 mdEscape / mdInline / mdToHtml 三个纯函数原样抠出来跑一遍（不碰 React）。
+  const from = source.indexOf('function mdEscape(');
+  const to = source.indexOf('function DocModal(', from);
+  const md = new Function(source.slice(from, to) + '\nreturn { mdToHtml, mdEscape, mdInline };')();
+  const html = md.mdToHtml('# 标题\n\n正文 **粗** 和 `code`，[链接](https://example.com)\n\n- 甲\n- 乙\n\n```js\nconst a = 1 < 2;\n```\n\n| A | B |\n| --- | --- |\n| 1 | 2 |');
+  ok('标题渲染成 <h1>', html.includes('<h1>标题</h1>'));
+  ok('粗体/行内代码/外链渲染', html.includes('<strong>粗</strong>') && html.includes('<code>code</code>') && html.includes('href="https://example.com"'));
+  ok('列表渲染', html.includes('<ul><li>甲</li><li>乙</li></ul>'));
+  ok('代码块转义且保留', html.includes('const a = 1 &lt; 2;'));
+  ok('表格渲染', html.includes('<table class="pf-md-table">') && html.includes('<th>A</th>'));
+  ok('危险 HTML 被转义', !md.mdToHtml('<script>alert(1)</script>').includes('<script>'));
+}
+
 console.log(`client-tests: ${passed} 断言通过${failed ? `，${failed} 失败` : ''}`);
 if (failed) process.exit(1);

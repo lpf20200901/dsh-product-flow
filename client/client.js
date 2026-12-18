@@ -107,6 +107,23 @@ window.__ModuleLoader__.load({
       '.pf-doc-title{font-size:13px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.pf-doc-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}',
       '.pf-doc-body{margin:0;flex:1;min-height:0;overflow:auto;white-space:pre-wrap;word-break:break-word;font:12px/1.65 ui-monospace,Consolas,monospace;background:rgba(128,128,128,.08);border-radius:6px;padding:10px 12px}',
+      '.pf-doc-mode{display:flex;gap:4px}',
+      '.pf-doc-md{white-space:normal;font:13px/1.75 var(--dsw-font-sans,system-ui,"Segoe UI",sans-serif)}',
+      '.pf-doc-md h1,.pf-doc-md h2,.pf-doc-md h3,.pf-doc-md h4,.pf-doc-md h5,.pf-doc-md h6{margin:.9em 0 .4em;line-height:1.35}',
+      '.pf-doc-md h1{font-size:1.45em}.pf-doc-md h2{font-size:1.25em}.pf-doc-md h3{font-size:1.1em}',
+      '.pf-doc-md h1:first-child,.pf-doc-md h2:first-child,.pf-doc-md p:first-child{margin-top:0}',
+      '.pf-doc-md p{margin:.5em 0}',
+      '.pf-doc-md ul,.pf-doc-md ol{margin:.4em 0;padding-left:1.4em}',
+      '.pf-doc-md li{margin:.2em 0}',
+      '.pf-doc-md code{font-family:ui-monospace,Consolas,monospace;font-size:.92em;background:rgba(128,128,128,.16);padding:1px 4px;border-radius:4px}',
+      '.pf-doc-md pre.pf-md-code{background:rgba(0,0,0,.28);border:1px solid rgba(128,128,128,.25);border-radius:6px;padding:8px 10px;overflow:auto}',
+      '.pf-doc-md pre.pf-md-code code{background:none;padding:0}',
+      '.pf-doc-md blockquote{margin:.5em 0;padding:.2em .8em;border-left:3px solid rgba(128,128,128,.5);opacity:.9}',
+      '.pf-doc-md a{color:var(--dsw-alias-brand-primary,#4da3ff)}',
+      '.pf-md-tablewrap{overflow:auto}',
+      '.pf-md-table{border-collapse:collapse;margin:.5em 0;font-size:.95em}',
+      '.pf-md-table th,.pf-md-table td{border:1px solid rgba(128,128,128,.3);padding:4px 8px;text-align:left;vertical-align:top}',
+      '.pf-doc-md hr{border:0;border-top:1px solid rgba(128,128,128,.3);margin:1em 0}',
     ].join('\n');
 
     let styleInjected = false;
@@ -642,7 +659,109 @@ window.__ModuleLoader__.load({
       );
     }
 
+    /* ------------------------------------------------------------ Markdown 阅读模式 */
+    // 文档是本地可信文件，但仍然先转义再拼 HTML（防手滑写出标签当代码）。
+    // 只做 README / docs/product 里真的用到的语法：标题、段落、列表、引用、代码块、行内代码、链接、表格、分隔线。
+    function mdEscape(text) {
+      return String(text == null ? '' : text)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function mdInline(text) {
+      const codes = [];
+      let out = String(text).replace(/`([^`]+)`/g, (m, c) => {
+        codes.push('<code>' + c + '</code>');
+        return '\u0000' + (codes.length - 1) + '\u0000';
+      });
+      out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, href) => {
+        if (!/^https?:\/\//i.test(href)) return label;
+        return '<a href="' + href + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
+      });
+      out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+      out = out.replace(/\u0000(\d+)\u0000/g, (m, i) => codes[Number(i)] || '');
+      return out;
+    }
+    function mdToHtml(source) {
+      const lines = String(source == null ? '' : source).replace(/\r\n?/g, '\n').split('\n');
+      const html = [];
+      const blank = (s) => /^\s*$/.test(s);
+      const listRe = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+      const isTableStart = (idx) => idx + 1 < lines.length && lines[idx].indexOf('|') >= 0 &&
+        /^\s*\|?(\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?\s*$/.test(lines[idx + 1]);
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i];
+        if (blank(line)) { i += 1; continue; }
+        if (/^\s*```/.test(line)) {
+          const lang = line.trim().slice(3).trim();
+          const buf = [];
+          i += 1;
+          while (i < lines.length && !/^\s*```/.test(lines[i])) { buf.push(lines[i]); i += 1; }
+          if (i < lines.length) i += 1;
+          html.push('<pre class="pf-md-code"><code' + (lang ? ' data-lang="' + mdEscape(lang) + '"' : '') + '>' +
+            mdEscape(buf.join('\n')) + '</code></pre>');
+          continue;
+        }
+        const head = line.match(/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/);
+        if (head) {
+          const level = head[1].length;
+          html.push('<h' + level + '>' + mdInline(mdEscape(head[2])) + '</h' + level + '>');
+          i += 1;
+          continue;
+        }
+        if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) { html.push('<hr>'); i += 1; continue; }
+        if (isTableStart(i)) {
+          const split = (row) => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+          const headCells = split(line);
+          i += 2;
+          const rows = [];
+          while (i < lines.length && lines[i].indexOf('|') >= 0 && !blank(lines[i])) { rows.push(split(lines[i])); i += 1; }
+          html.push('<div class="pf-md-tablewrap"><table class="pf-md-table"><thead><tr>' +
+            headCells.map((c) => '<th>' + mdInline(mdEscape(c)) + '</th>').join('') + '</tr></thead><tbody>' +
+            rows.map((r) => '<tr>' + r.map((c) => '<td>' + mdInline(mdEscape(c)) + '</td>').join('') + '</tr>').join('') +
+            '</tbody></table></div>');
+          continue;
+        }
+        if (/^\s{0,3}>\s?/.test(line)) {
+          const buf = [];
+          while (i < lines.length && /^\s{0,3}>\s?/.test(lines[i])) { buf.push(lines[i].replace(/^\s{0,3}>\s?/, '')); i += 1; }
+          html.push('<blockquote>' + mdInline(mdEscape(buf.join(' '))) + '</blockquote>');
+          continue;
+        }
+        if (listRe.test(line)) {
+          const ordered = /^\s*\d/.test(line);
+          const items = [];
+          while (i < lines.length) {
+            const m = lines[i].match(listRe);
+            if (!m || (/^\s*\d/.test(lines[i]) !== ordered)) break;
+            let text = m[3];
+            i += 1;
+            while (i < lines.length && !blank(lines[i]) && !listRe.test(lines[i]) &&
+              !/^\s{0,3}#{1,6}\s/.test(lines[i]) && !/^\s*```/.test(lines[i])) {
+              text += ' ' + lines[i].trim();
+              i += 1;
+            }
+            items.push('<li>' + mdInline(mdEscape(text)) + '</li>');
+          }
+          const tagName = ordered ? 'ol' : 'ul';
+          html.push('<' + tagName + '>' + items.join('') + '</' + tagName + '>');
+          continue;
+        }
+        const buf = [];
+        while (i < lines.length && !blank(lines[i]) && !/^\s*```/.test(lines[i]) && !/^\s{0,3}#{1,6}\s/.test(lines[i]) &&
+          !/^\s{0,3}>\s?/.test(lines[i]) && !listRe.test(lines[i]) && !isTableStart(i) &&
+          !/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(lines[i])) {
+          buf.push(lines[i].trim());
+          i += 1;
+        }
+        if (!buf.length) { i += 1; continue; }
+        html.push('<p>' + mdInline(mdEscape(buf.join(' '))) + '</p>');
+      }
+      return html.join('');
+    }
+
     function DocModal(props) {
+      const [mode, setMode] = useState('read');
       const view = props.view;
       if (!view) return null;
       return h(
@@ -655,6 +774,10 @@ window.__ModuleLoader__.load({
         h('div', { className: 'pf-doc-modal', role: 'dialog', 'aria-label': '文档预览' }, [
           h('div', { key: 'h', className: 'pf-doc-head' }, [
             h('div', { key: 't', className: 'pf-doc-title' }, view.title),
+            h('div', { key: 'mode', className: 'pf-doc-mode' }, [
+              h('button', { key: 'read', type: 'button', className: 'pf-btn' + (mode === 'read' ? ' pf-btn-on' : ''), 'aria-pressed': mode === 'read', onClick: () => setMode('read') }, '阅读'),
+              h('button', { key: 'raw', type: 'button', className: 'pf-btn' + (mode === 'raw' ? ' pf-btn-on' : ''), 'aria-pressed': mode === 'raw', onClick: () => setMode('raw') }, '源码'),
+            ]),
             h('button', { key: 'x', type: 'button', className: 'pf-btn', onClick: props.onClose }, '关闭'),
           ]),
           view.files.length > 1
@@ -667,7 +790,11 @@ window.__ModuleLoader__.load({
             : null,
           view.loading ? h('div', { key: 'l', className: 'pf-muted' }, '读取中…') : null,
           view.error ? h('div', { key: 'e', className: 'pf-err' }, view.error) : null,
-          view.text != null ? h('pre', { key: 'c', className: 'pf-doc-body' }, view.text) : null,
+          view.text != null
+            ? (mode === 'read'
+                ? h('div', { key: 'c', className: 'pf-doc-body pf-doc-md', dangerouslySetInnerHTML: { __html: mdToHtml(view.text) } })
+                : h('pre', { key: 'c', className: 'pf-doc-body' }, view.text))
+            : null,
         ]),
       );
     }
