@@ -82,8 +82,9 @@ window.__ModuleLoader__.load({
       '.pf-file{border:1px solid rgba(128,128,128,.25);border-radius:4px;padding:0 5px;font-size:11px}',
       '.pf-versions{margin:6px 0;border:1px solid rgba(128,128,128,.18);border-radius:6px;overflow:hidden}',
       '.pf-versions-toggle{display:flex;align-items:center;gap:6px;width:100%;background:rgba(128,128,128,.06);border:0;color:inherit;padding:4px 8px;text-align:left;cursor:pointer;font:inherit}',
-      '.pf-versions-head,.pf-version-row{display:grid;grid-template-columns:64px 1fr 44px 1.5fr 1.5fr 72px;gap:8px;align-items:center;padding:4px 8px;font-size:11px}',
-      '.pf-versions-head.pf-versions-nopr,.pf-version-row.pf-versions-nopr{grid-template-columns:64px 1fr 44px 72px}',
+      '.pf-versions-head,.pf-version-row{display:grid;grid-template-columns:64px 1fr 44px 1.5fr 1.5fr 72px 64px;gap:8px;align-items:center;padding:4px 8px;font-size:11px}',
+      '.pf-versions-head.pf-versions-nopr,.pf-version-row.pf-versions-nopr{grid-template-columns:64px 1fr 44px 72px 64px}',
+      '.pf-version-doc{white-space:nowrap}',
       '.pf-versions-head{background:rgba(128,128,128,.08);font-weight:600}',
       '.pf-version-row{border-top:1px solid rgba(128,128,128,.12)}',
       '.pf-version-name{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}',
@@ -326,7 +327,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function versionTable(rows, defaultOpen) {
+    function versionTable(rows, defaultOpen, docs, onOpenDocs) {
       rows = Array.isArray(rows) ? rows : [];
       if (!rows.length) return null;
       // 市场 PR / 推荐目录 PR 这两列的数据来自本机的 tools/bin/product-pr-status.mjs，
@@ -346,6 +347,11 @@ window.__ModuleLoader__.load({
         return '未发布';
       };
       const dateCell = (row) => (row.publishedAt ? String(row.publishedAt).slice(0, 10) : '—');
+      const filesOf = (row) => {
+        const releases = docs && Array.isArray(docs.releases) ? docs.releases : [];
+        const hit = releases.find((release) => release.version === row.version || release.version === 'v' + row.version);
+        return hit && Array.isArray(hit.files) && hit.files.length ? hit.files : null;
+      };
       const rowClass = 'pf-version-row' + (withPrs ? '' : ' pf-versions-nopr');
       return h(
         'details',
@@ -367,9 +373,11 @@ window.__ModuleLoader__.load({
             withPrs ? h('span', null, '市场 PR') : null,
             withPrs ? h('span', null, '推荐目录 PR') : null,
             h('span', null, '发布日'),
+            h('span', null, '文档'),
           ),
-          rows.map((row) =>
-            h(
+          rows.map((row) => {
+            const docFiles = filesOf(row);
+            return h(
               'div',
               { className: rowClass, key: row.version },
               h('span', { className: 'pf-version-name' }, row.version),
@@ -378,8 +386,16 @@ window.__ModuleLoader__.load({
               withPrs ? h('span', null, prCell(prOf(row, '市场'))) : null,
               withPrs ? h('span', null, prCell(prOf(row, '推荐'))) : null,
               h('span', null, dateCell(row)),
-            ),
-          ),
+              h('span', { className: 'pf-version-doc' }, docFiles
+                ? h('button', {
+                    type: 'button',
+                    className: 'pf-chip pf-chip-btn',
+                    title: '查看 ' + row.version + ' 的文档',
+                    onClick: () => typeof onOpenDocs === 'function' && onOpenDocs({ version: row.version, files: docFiles }),
+                  }, '文档 ' + docFiles.length)
+                : '—'),
+            );
+          }),
           withPrs
             ? null
             : h(
@@ -455,33 +471,17 @@ window.__ModuleLoader__.load({
           docDot('立项', !!(project.docs && project.docs.vision), props.onOpenDoc ? () => props.onOpenDoc(project, '立项', ['vision.md']) : null),
           docDot('需求池', !!(project.docs && project.docs.backlog), props.onOpenDoc ? () => props.onOpenDoc(project, '需求池', ['backlog.md']) : null),
           docDot('决策', !!(project.docs && project.docs.decisions), props.onOpenDoc ? () => props.onOpenDoc(project, '决策', ['DECISIONS.md']) : null),
-          versionTable(project.versions, project.versionsOpen === true),
+          versionTable(
+            project.versions,
+            project.versionsOpen === true,
+            project.docs,
+            props.onOpenDoc ? (release) => props.onOpenDoc(
+              project,
+              release.version + ' 文档',
+              release.files.map((file) => 'releases/' + release.version + '/' + file),
+            ) : null,
+          ),
         ),
-        project.docs && Array.isArray(project.docs.releases) && project.docs.releases.length
-          ? h(
-              'div',
-              { className: 'pf-docs', key: 'release-docs' },
-              h('span', { className: 'pf-muted' }, '版本文档'),
-              project.docs.releases
-                .filter((release) => Array.isArray(release.files) && release.files.length)
-                .slice(0, 6)
-                .map((release) => h(
-                  'button',
-                  {
-                    key: release.version,
-                    type: 'button',
-                    className: 'pf-chip pf-chip-btn',
-                    title: '查看 ' + release.version + ' 的文档',
-                    onClick: () => props.onOpenDoc && props.onOpenDoc(
-                      project,
-                      release.version + ' 文档',
-                      release.files.map((file) => 'releases/' + release.version + '/' + file),
-                    ),
-                  },
-                  release.version,
-                )),
-            )
-          : null,
         metrics.available
           ? h(
               'div',
