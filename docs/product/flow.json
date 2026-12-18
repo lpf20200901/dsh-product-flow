@@ -1,8 +1,8 @@
 {
   "schema": "product-flow/v0",
   "project": "dsh-product-flow",
-  "current": "v0.1.4",
-  "stage": "retro",
+  "current": "v1.0.0",
+  "stage": "release",
   "stages": [
     "propose",
     "design",
@@ -28,11 +28,14 @@
       "passed": true,
       "missing": []
     },
+    "release": {
+      "passed": true,
+      "missing": [],
+      "note": "2026-12-18 v1.0.0：tag 与 tgz 已推；GitHub Release / Gitee / npm / 市场条目 PR 待走"
+    },
     "retro": {
-      "passed": false,
-      "missing": [
-        "02-设计与决策.md"
-      ]
+      "passed": true,
+      "missing": []
     }
   },
   "history": [
@@ -70,6 +73,11 @@
       "version": "v0.1.4",
       "stage": "release",
       "note": "补记：宿主 peer 范围改成只声明下界 >=0.2.0-rc.1、不设上限；12-14 已发（GitHub Release 2026-12-14T07:21:18Z / npm 0.1.4）；发版提交 c1a1933 漏改 flow.json，12-18 补"
+    },
+    {
+      "version": "v1.0.0",
+      "stage": "release",
+      "note": "第一个正式版：面板内读顶层/版本文档（Markdown 阅读）+ 插件信息卡；209 断言全绿"
     }
   ],
   "updatedAt": "2026-12-18"

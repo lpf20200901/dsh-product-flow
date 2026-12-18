@@ -30,6 +30,15 @@ window.__ModuleLoader__.load({
     const PLUGIN_ID = 'dsh-product-flow';
     const STYLE_ID = 'dsh-product-flow/product-tab.css';
 
+    // 「插件信息」卡（学 dsh-context）：插件名/版本、GitHub 仓库、插件设置入口。
+    // version 必须与 package.json 一致 —— client-tests 有断言钉住。
+    const PLUGIN_INFO = {
+      name: 'dsh-product-flow',
+      version: '1.0.0',
+      github: 'lpf20200901/dsh-product-flow',
+      slogan: '把「一个产品怎么从想法走到发布」摆到看板上 · 欢迎 Star ⭐',
+    };
+
     // 注意：模板字符串里**不能出现反引号**（CSS 注释里也不行），否则提前闭合。
     const CSS = [
       '.pf-root{font-size:12px;line-height:1.6;color:var(--dsh-text,#e6e6e6);padding:8px 10px 24px;height:100%;min-height:0;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}',
@@ -124,6 +133,16 @@ window.__ModuleLoader__.load({
       '.pf-md-table{border-collapse:collapse;margin:.5em 0;font-size:.95em}',
       '.pf-md-table th,.pf-md-table td{border:1px solid rgba(128,128,128,.3);padding:4px 8px;text-align:left;vertical-align:top}',
       '.pf-doc-md hr{border:0;border-top:1px solid rgba(128,128,128,.3);margin:1em 0}',
+      '.pf-info{margin-top:14px;border:1px solid rgba(128,128,128,.28);border-radius:10px;background:rgba(128,128,128,.08);padding:9px 11px}',
+      '.pf-info-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:4px}',
+      '.pf-info-title{font-weight:600}',
+      '.pf-info-slogan{color:var(--dsw-alias-brand-primary,#4da3ff);font-size:12px;text-decoration:none}',
+      '.pf-info-slogan:hover{text-decoration:underline}',
+      '.pf-info-row{display:flex;align-items:baseline;gap:10px;padding:2px 0;color:inherit;text-decoration:none;cursor:pointer;background:transparent;border:0;font:inherit;text-align:left}',
+      '.pf-info-row:hover .pf-info-value{text-decoration:underline}',
+      '.pf-info-label{width:64px;flex:none;color:var(--dsh-text-muted,#9aa0a6)}',
+      '.pf-info-value{word-break:break-all}',
+      '.pf-info-btn{width:100%}',
     ].join('\n');
 
     let styleInjected = false;
@@ -575,6 +594,33 @@ window.__ModuleLoader__.load({
 
     /* ------------------------------------------------------------ 页签组件 */
 
+    function pluginInfoCard(onOpen) {
+      var repo = 'https://github.com/' + PLUGIN_INFO.github;
+      var row = function (key, label, value, href, title) {
+        return h('a', {
+          key: key, className: 'pf-info-row', href: href, target: '_blank', rel: 'noreferrer', title: title || '',
+        }, [
+          h('span', { key: 'l', className: 'pf-info-label' }, label),
+          h('span', { key: 'v', className: 'pf-info-value' }, value),
+        ]);
+      };
+      return h('div', { key: 'plugininfo', className: 'pf-info' }, [
+        h('div', { key: 'h', className: 'pf-info-head' }, [
+          h('span', { key: 't', className: 'pf-info-title' }, '插件信息'),
+          h('a', { key: 's', className: 'pf-info-slogan', href: repo, target: '_blank', rel: 'noreferrer' }, PLUGIN_INFO.slogan),
+        ]),
+        row('name', '插件', PLUGIN_INFO.name + ' (v' + PLUGIN_INFO.version + ')', repo + '#readme', '到 GitHub 看这个插件'),
+        row('gh', 'GitHub', PLUGIN_INFO.github, repo, PLUGIN_INFO.github),
+        h('button', {
+          key: 'set', type: 'button', className: 'pf-info-row pf-info-btn',
+          onClick: function () { if (typeof onOpen === 'function') onOpen(PLUGIN_INFO.name); },
+        }, [
+          h('span', { key: 'l', className: 'pf-info-label' }, '插件设置'),
+          h('span', { key: 'v', className: 'pf-info-value' }, '打开插件设置'),
+        ]),
+      ]);
+    }
+
     function ProductPanel(props) {
       const scope = (props && props.scope) || {};
       const cwd = typeof scope.cwd === 'string' && scope.cwd ? scope.cwd : null;
@@ -654,6 +700,7 @@ window.__ModuleLoader__.load({
         state && projects.length === 0
           ? h(EmptyState, { projectsRoot: state.projectsRoot, metricsRoot: state.metricsRoot })
           : projects.map((project, index) => h(ProjectCard, { project, key: project.slug, defaultOpen: index === 0, onOpenDoc: openDocs })),
+        pluginInfoCard(props && props.openSettings),
         docView ? h(DocModal, {
           view: docView,
           onClose: () => setDocView(null),
@@ -823,6 +870,13 @@ window.__ModuleLoader__.load({
     }
 
     function registerProductTab(owner, sidebar) {
+      const openSettings = (name) => {
+        try {
+          const nav = typeof owner.get === 'function' ? owner.get('pluginNavigation') : null;
+          if (nav && typeof nav.openBundle === 'function') { nav.openBundle(name); return true; }
+        } catch (error) { /* 门面不给这个服务时静默 */ }
+        return false;
+      };
       owner.effect(() =>
         sidebar.registerTab({
           id: 'dsh-product-flow:products',
@@ -830,7 +884,7 @@ window.__ModuleLoader__.load({
           description: '产品进度状态与市场指标：阶段、闸门、文档齐备度、取包与 star 曲线',
           order: 61,
           single: true,
-          component: (props) => h(ProductPanel, props),
+          component: (props) => h(ProductPanel, Object.assign({}, props, { openSettings })),
         }),
       );
     }

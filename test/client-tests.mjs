@@ -317,5 +317,13 @@ ok('阅读模式用 dangerouslySetInnerHTML 渲染', source.includes('dangerousl
   ok('危险 HTML 被转义', !md.mdToHtml('<script>alert(1)</script>').includes('<script>'));
 }
 
+/* ---------------------------------------------------------------- 插件信息卡（学 dsh-context） */
+
+ok('插件信息卡：有标题与三行信息（插件 / GitHub / 插件设置）', source.includes('function pluginInfoCard(') && source.includes("'插件信息'") && source.includes("'GitHub'") && source.includes("'插件设置'") && source.includes("'打开插件设置'"));
+ok('插件信息卡：插件名与版本对得上 package.json', source.includes("name: 'dsh-product-flow'") && source.includes("version: '" + pkg.version + "'"));
+ok('插件信息卡：GitHub 仓库链接正确', source.includes("github: 'lpf20200901/dsh-product-flow'") && source.includes("'https://github.com/' + PLUGIN_INFO.github"));
+ok('插件信息卡：设置按钮走 pluginNavigation.openBundle', source.includes("owner.get('pluginNavigation')") && source.includes('nav.openBundle(name)'));
+ok('插件信息卡：组件树里确实挂了它（带 openSettings）', source.includes('pluginInfoCard(props && props.openSettings)') && source.includes('Object.assign({}, props, { openSettings })'));
+
 console.log(`client-tests: ${passed} 断言通过${failed ? `，${failed} 失败` : ''}`);
 if (failed) process.exit(1);
