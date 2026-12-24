@@ -1,7 +1,7 @@
 {
   "schema": "product-flow/v0",
   "project": "dsh-product-flow",
-  "current": "v1.0.0",
+  "current": "v1.0.1",
   "stage": "release",
   "stages": [
     "propose",
@@ -83,7 +83,12 @@
       "version": "v1.0.0",
       "stage": "retro",
       "note": "05-复盘 已写（结论：继续）。数字取自 2026-12-21 09:00 快照；04-发布记录 / 05-复盘 为发版后补写（tag 不含）"
+    },
+    {
+      "version": "v1.0.1",
+      "stage": "release",
+      "note": "补丁：readMetrics 同一天多次采集只取最后一条，环比不再恒为 0（与产品洞察口径一致）；209 断言全绿"
     }
   ],
-  "updatedAt": "2026-12-21"
+  "updatedAt": "2026-12-24"
 }

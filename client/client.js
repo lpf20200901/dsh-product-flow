@@ -32,10 +32,10 @@ window.__ModuleLoader__.load({
 
     // 「插件信息」卡（学 dsh-context）：插件名/版本、GitHub 仓库、插件设置入口。
     // version 必须与 package.json 一致 —— client-tests 有断言钉住。
-    const PLUGIN_INFO = {
-      name: 'dsh-product-flow',
-      version: '1.0.0',
-      github: 'lpf20200901/dsh-product-flow',
+const PLUGIN_INFO = {
+  name: 'dsh-product-flow',
+  version: '1.0.1',
+  github: 'lpf20200901/dsh-product-flow',
       slogan: '把「一个产品怎么从想法走到发布」摆到看板上 · 欢迎 Star ⭐',
     };
 
