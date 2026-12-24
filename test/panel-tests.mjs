@@ -94,9 +94,10 @@ const snapshot2 = {
   npm: { version: '1.3.4', lastDay: 5, lastWeek: 12, lastMonth: 30 },
   errors: ['market.pin: fetch failed'],
 };
+// 同一天采了两次（09:00 定时 + 手动「立即采集」）—— 只认当天最后一条，别让环比变成 0
 fs.writeFileSync(
   path.join(metricsRoot, 'dsh-memory-delta', 'history.jsonl'),
-  [JSON.stringify(snapshot1), 'not-a-json-line', JSON.stringify(snapshot2), ''].join('\n'),
+  [JSON.stringify(snapshot1), 'not-a-json-line', JSON.stringify(snapshot2), JSON.stringify(snapshot2), ''].join('\n'),
 );
 
 /* git 兜底夹具：项目自己的 `.git` 里有 v0.1.0，但 metrics 下**没有** dev-progress.json。

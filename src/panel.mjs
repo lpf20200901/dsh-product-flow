@@ -248,7 +248,14 @@ export function readMetrics(metricsRoot, slug, { limit = METRICS_LIMIT } = {}) {
   if (snapshots.length === 0) {
     return { available: false, reason: '记录为空或全部无法解析', points: 0, latest: null, series: [], file };
   }
-  const series = snapshots.map(snapshotToPoint).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  // 同一天采了多次（09:00 定时 + 手动「立即采集」）只留最后一条：否则「较上次」拿到的
+  // 是当天自己 → 环比恒为 0，跟产品洞察的「较上次」对不上（那边 read-snapshot 也是按日期去重）。
+  const byDate = new Map();
+  for (const item of snapshots) {
+    const date = typeof item?.date === 'string' && item.date ? item.date : typeof item?.ts === 'string' ? item.ts.slice(0, 10) : '';
+    byDate.set(date, item);
+  }
+  const series = Array.from(byDate.values()).map(snapshotToPoint).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const latest = series[series.length - 1];
   const previous = series.length > 1 ? series[series.length - 2] : null;
 
