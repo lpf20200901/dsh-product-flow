@@ -34,7 +34,7 @@ window.__ModuleLoader__.load({
     // version 必须与 package.json 一致 —— client-tests 有断言钉住。
 const PLUGIN_INFO = {
   name: 'dsh-product-flow',
-  version: '1.0.1',
+  version: '1.1.0',
   github: 'lpf20200901/dsh-product-flow',
       slogan: '把「一个产品怎么从想法走到发布」摆到看板上 · 欢迎 Star ⭐',
     };

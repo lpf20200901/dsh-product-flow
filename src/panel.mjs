@@ -588,12 +588,14 @@ async function readJsonBody(req, res, limitBytes = 64 * 1024) {
 }
 
 /**
- * 造路由对象：`{ kind, path, handler }`（与 dsh-memory-delta 的形态一致，宿主 webServer 认这个）。
+ * 造路由对象：`{ kind, auth, path, handler }`（与 dsh-memory-delta 的形态一致，宿主 webServer 认这个）。
+ * `auth: 'required'` 是 DSH >= 0.2.3 的路由准入：宿主要求会话凭据并做来源检查，不再只靠 handler 自查。
  * 出口顺序即优先级：来源不合 → 403；非 POST → 405；body 不对 → 400/413；其余 → 200。
  */
 export function createStateRoute(stateOf) {
   return {
     kind: 'exact',
+    auth: 'required',
     path: STATE_PATH,
     async handler(req, res) {
       try {
@@ -632,6 +634,7 @@ export function readProjectDoc(root, slug, file) {
 export function createDocRoute(docOf) {
   return {
     kind: 'exact',
+    auth: 'required',
     path: DOC_PATH,
     async handler(req, res) {
       try {

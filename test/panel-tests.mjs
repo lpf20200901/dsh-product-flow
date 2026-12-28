@@ -12,6 +12,7 @@ import zlib from 'node:zlib';
 import {
   buildProductState,
   buildVersions,
+  createDocRoute,
   createStateRoute,
   discoverProjects,
   readFlow,
@@ -241,6 +242,11 @@ async function callRoute(route, options) {
 const route = createStateRoute((input) => buildProductState({ root: input.workspace || sandbox }));
 eq('路由路径', route.path, '/dsh-product-flow/state');
 ok('路由是 exact 匹配', route.kind === 'exact');
+eq('state 路由声明了宿主路由准入 auth: required', route.auth, 'required');
+
+const docRoute = createDocRoute(() => ({ ok: true }));
+ok('doc 路由也是 exact 匹配', docRoute.kind === 'exact');
+eq('doc 路由声明了宿主路由准入 auth: required', docRoute.auth, 'required');
 
 const forbidden = await callRoute(route, { remoteAddress: '10.0.0.8' });
 eq('非本机来源 → 403', forbidden.status, 403);
